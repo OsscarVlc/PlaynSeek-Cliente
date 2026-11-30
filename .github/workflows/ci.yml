@@ -1,13 +1,13 @@
-# En cada PR a main: instala, corre el linter, compila y corre las pruebas
+# En cada PR a dev o a main: instala, corre el linter, compila y corre las pruebas
 # Los e2e no corren aqui porque necesitan la API real
 
 name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, main]
   push:
-    branches: [main]
+    branches: [dev, main]
 
 jobs:
   front:
