@@ -25,7 +25,7 @@ export class Confirm {
 
   // Abre el modal
   // titulo tiene un valor por defecto: si no lo pasan, usa ese.
-  pedir(mensaje: string, alConfirmar: () => void, titulo: string = 'Confirmar acción'): void {
+  pedir(mensaje: string, alConfirmar: () => void, titulo = 'Confirmar acción'): void {
     this.pendiente.set({
       titulo: titulo,
       mensaje: mensaje,
@@ -35,7 +35,7 @@ export class Confirm {
 
   // Versión que devuelve una Promesa con true si el usuario confirma o false si cancela.
   // Ideal para guards de navegación como canDeactivate.
-  pedirAsync(mensaje: string, titulo: string = 'Confirmar acción'): Promise<boolean> {
+  pedirAsync(mensaje: string, titulo = 'Confirmar acción'): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       this.pendiente.set({
         titulo: titulo,

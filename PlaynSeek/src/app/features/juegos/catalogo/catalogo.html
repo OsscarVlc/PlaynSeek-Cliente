@@ -126,7 +126,9 @@
             <article
               class="juego-card pns-tarjeta"
               [class.seleccionada]="seleccionado"
+              tabindex="0"
               (click)="seleccionarJuego(juego)"
+              (keydown.enter)="seleccionarJuego(juego)"
             >
               <div class="portada-contenedor">
                 <div class="portada-respaldo">

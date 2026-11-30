@@ -127,7 +127,7 @@ export class JuegosDemoService {
   private auth = inject(Auth);
 
   readonly juegos = signal<Juego[]>(
-    JUEGOS_MOCK.map(({ imagen, ...juego }) => ({ ...juego }))
+    JUEGOS_MOCK.map((juego) => ({ ...juego, imagen: undefined }))
   );
 
   readonly solicitudesEnviadas = signal<string[]>([]);
@@ -178,7 +178,7 @@ export class JuegosDemoService {
     return this.juegosPasados().includes(juegoId);
   }
 
-  activarJuego(juegoId: string, buscaEquipo: boolean = true): void {
+  activarJuego(juegoId: string, buscaEquipo = true): void {
     if (this.estaJugandoActualmente(juegoId)) {
       return;
     }

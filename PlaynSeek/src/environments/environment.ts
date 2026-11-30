@@ -1,7 +1,7 @@
-// Valores para producción (ng build)
-//  Se cambia por el dominio real del back cuando este desplegado con HTTPS
+// Valores para produccion (ng build)
+// Mientras no este desplegado apunta al back local, para poder medir con Lighthouse
 export const environment = {
   production: true,
-  apiUrl: 'https://api.ejemplo.com',
-  socketUrl: 'https://api.ejemplo.com',
+  apiUrl: 'http://localhost:3000',
+  socketUrl: 'http://localhost:3000',
 };

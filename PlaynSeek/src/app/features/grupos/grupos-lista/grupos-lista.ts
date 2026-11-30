@@ -16,7 +16,7 @@ const LIMITE = 9;
 })
 
 
-export class GruposLista {
+export class GruposLista implements OnInit {
   private grupoApi = inject(GrupoApi);
 
 // signals -- Estado de la pantalla
