@@ -24,9 +24,14 @@ jobs:
       - name: Instalar Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: PlaynSeek/package-lock.json
+
+      # Misma version de npm con la que se genero el package-lock.json
+      # Con otra version npm ci cree que el lock no coincide con el package.json
+      - name: Usar npm 11.6.1
+        run: npm install -g npm@11.6.1
 
       - name: Instalar dependencias
         run: npm ci
