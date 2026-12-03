@@ -180,7 +180,24 @@
                     </div>
                   </header>
 
-                  <p class="texto-publicado">{{ post.contenido }}</p>
+                  @if (edicion()?.tipo === 'post' && edicion()?.id === post.id) {
+                                      <form class="comentario-form" (ngSubmit)="guardarEdicion()">
+                                        <label class="campo-label" for="editar-muro">Editar publicación</label>
+                                        <textarea id="editar-muro" name="editarMuro" [(ngModel)]="textoEdicion" maxlength="2000"></textarea>
+                                        <div class="editor-footer">
+                                          <button type="submit" class="boton-principal" [disabled]="guardandoMuro() || !textoEdicion.trim()">Guardar</button>
+                                          <button type="button" class="boton-secundario" (click)="edicion.set(null)">Cancelar</button>
+                                        </div>
+                                      </form>
+                                    } @else {
+                                      <p class="texto-publicado">{{ post.contenido }}</p>
+                                      @if (post.autorId === usuarioActualId) {
+                                        <div class="editor-footer">
+                                          <button type="button" class="boton-secundario" (click)="editar('post', post.id, post.contenido)">Editar publicación</button>
+                                          <button type="button" class="boton-secundario" [disabled]="guardandoMuro()" (click)="eliminarDelMuro('post', post.id)">Eliminar publicación</button>
+                                        </div>
+                                      }
+                                    }
 
                   @if (post.imagen; as imagen) {
                     <img class="imagen-publicada" [src]="imagen" [alt]="'Imagen publicada por ' + post.autor" />
@@ -204,7 +221,24 @@
                               {{ comentario.fecha | date: 'dd/MM HH:mm' }}
                             </time>
                           </header>
-                          <p>{{ comentario.contenido }}</p>
+                          @if (edicion()?.tipo === 'comentario' && edicion()?.id === comentario.id) {
+                                              <form class="comentario-form" (ngSubmit)="guardarEdicion()">
+                                                <label class="campo-label" for="editar-muro">Editar comentario</label>
+                                                <textarea id="editar-muro" name="editarMuro" [(ngModel)]="textoEdicion" maxlength="500"></textarea>
+                                                <div class="editor-footer">
+                                                  <button type="submit" class="boton-principal" [disabled]="guardandoMuro() || !textoEdicion.trim()">Guardar</button>
+                                                  <button type="button" class="boton-secundario" (click)="edicion.set(null)">Cancelar</button>
+                                                </div>
+                                              </form>
+                                            } @else {
+                                              <p class="texto-publicado">{{ comentario.contenido }}</p>
+                                              @if (comentario.autorId === usuarioActualId) {
+                                                <div class="editor-footer">
+                                                  <button type="button" class="boton-secundario" (click)="editar('comentario', comentario.id, comentario.contenido)">Editar comentario</button>
+                                                  <button type="button" class="boton-secundario" [disabled]="guardandoMuro()" (click)="eliminarDelMuro('comentario', comentario.id)">Eliminar comentario</button>
+                                                </div>
+                                              }
+                                            }
                         </article>
                       } @empty {
                         <p class="sin-comentarios">Sé el primero en comentar.</p>
@@ -225,7 +259,7 @@
                         <button
                           type="submit"
                           class="boton-principal"
-                          [disabled]="!(borradoresComentarios[post.id] ?? '').trim()"
+                          [disabled]="guardandoMuro() || !(borradoresComentarios[post.id] ?? '').trim()"
                         >
                           Comentar
                         </button>
@@ -295,7 +329,7 @@
                   placeholder="Escribe un mensaje..."
                   autocomplete="off"
                 />
-                <button type="submit" class="boton-principal" [disabled]="realtime.estado() !== 'conectado' || !nuevoMensaje.trim()">
+                <button type="submit" class="boton-principal" [disabled]="realtime.estado() !== 'conectado' || !salaLista() || !nuevoMensaje.trim()">
                   Enviar
                 </button>
               </div>

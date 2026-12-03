@@ -46,6 +46,56 @@
   padding: 0.5rem 1rem;
 }
 
+@media (max-width: 600px) {
+  .resumen {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .tabla-caja {
+    padding: 0.25rem;
+  }
+
+  .tabla {
+    table-layout: fixed;
+    width: 100%;
+
+    th,
+    td {
+      padding: 0.4rem 0.25rem;
+      overflow-wrap: anywhere;
+    }
+
+    th:first-child {
+      width: 34%;
+    }
+
+    th:last-child {
+      width: 30%;
+    }
+  }
+
+  .tabla .usuario,
+  .tabla .acciones {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .usuario > div,
+  .acciones > *,
+  .acciones .boton-secundario {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .tabla .etiqueta-rol,
+  .tabla .estado {
+    max-width: 100%;
+    margin-inline: 0;
+    padding-inline: 0.25rem;
+  }
+}
+
 .tabla {
   --bs-table-bg: transparent;
   --bs-table-border-color: var(--pns-color-borde);

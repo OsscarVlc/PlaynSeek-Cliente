@@ -31,4 +31,12 @@ export class PostApi {
 
     return this.http.post<{ post: Post }>(this.url, datos);
   }
+
+  actualizar(id: string, contenido: string) {
+    return this.http.patch<Post>(`${this.url}/${id}`, { contenido });
+  }
+
+  eliminar(id: string) {
+    return this.http.delete<{ message: string }>(`${this.url}/${id}`);
+  }
 }
