@@ -49,3 +49,12 @@ Thumbs.db
 /test-results
 /e2e/.auth
 /blob-report
+
+# Artefactos locales de entrega y consignas (NUNCA en git)
+capturas/
+evidencias/
+EVIDENCIAS.md
+TASK_SPEC.md
+HARNESS_FEEDBACK.json
+.agent_prompt.md
+.execution_trace.md
