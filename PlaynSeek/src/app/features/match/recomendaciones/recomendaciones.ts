@@ -2,34 +2,26 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   JugadorMatch,
-  MatchDemo,
-} from '../services/match-demo';
-import { ChatDemo } from '../../chat/services/chat-demo';
+  MatchDatos,
+} from '../services/match-datos';
 
 @Component({
   selector: 'app-recomendaciones',
   imports: [RouterLink],
+  providers: [MatchDatos],
   templateUrl: './recomendaciones.html',
   styleUrl: './recomendaciones.scss',
 })
 export class Recomendaciones {
-  private readonly matchService = inject(MatchDemo);
-  private readonly chatService = inject(ChatDemo);
+  private readonly matchService = inject(MatchDatos);
   private readonly router = inject(Router);
 
   readonly filtroJuego = signal('');
   readonly filtroIdioma = signal('');
   readonly aviso = signal('');
 
-  readonly juegos = [
-    'Valorant',
-    'Apex Legends',
-    'Minecraft',
-    'Stardew Valley',
-    'Rocket League',
-  ];
-
-  readonly idiomas = ['Español', 'Inglés'];
+  readonly juegos = computed(() => [...new Set(this.matchService.recomendaciones().flatMap((jugador) => jugador.juegos))]);
+  readonly idiomas = computed(() => [...new Set(this.matchService.recomendaciones().flatMap((jugador) => jugador.idiomas))]);
 
   readonly recibidas = this.matchService.recibidas;
   readonly matches = this.matchService.matches;
@@ -48,25 +40,25 @@ export class Recomendaciones {
 
   readonly candidatoActual = computed(() => this.candidatos()[0]);
 
+  readonly errorCarga = this.matchService.errorCarga;
+
+  constructor() {
+    this.matchService.cargar();
+  }
+
   pasar(jugador: JugadorMatch): void {
     this.matchService.pasar(jugador.id);
     this.aviso.set(`Pasaste el perfil de ${jugador.nombre}.`);
   }
 
-  conectar(jugador: JugadorMatch): void {
-    if (this.matchService.enviarSolicitud(jugador.id)) {
-      this.aviso.set(`Solicitud enviada a ${jugador.nombre} en esta demostración.`);
-    }
+  async conectar(jugador: JugadorMatch): Promise<void> {
+    const mensaje = await this.matchService.enviarSolicitud(jugador.id);
+    if (mensaje) this.aviso.set(mensaje);
   }
 
-  responder(solicitudId: string, aceptar: boolean): void {
-    if (this.matchService.responderSolicitud(solicitudId, aceptar)) {
-      this.aviso.set(
-        aceptar
-          ? '¡Nuevo match! Ya aparece en Mis matches.'
-          : 'Solicitud rechazada.',
-      );
-    }
+  async responder(solicitudId: string, aceptar: boolean): Promise<void> {
+    const mensaje = await this.matchService.responderSolicitud(solicitudId, aceptar);
+    if (mensaje) this.aviso.set(mensaje);
   }
 
   mostrarDeNuevo(): void {
@@ -76,13 +68,6 @@ export class Recomendaciones {
   }
 
   abrirChat(jugador: JugadorMatch): void {
-    this.chatService.asegurarConversacion({
-      usuarioId: jugador.id,
-      nombre: jugador.nombre,
-      iniciales: jugador.iniciales,
-      juego: jugador.juegos.join(' · '),
-    });
-
     void this.router.navigate(['/chat', jugador.id]);
   }
 }

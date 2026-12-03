@@ -1,6 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom, Subscription } from 'rxjs';
+import { firstValueFrom, Observable, Subscription } from 'rxjs';
 
 import { Realtime } from '@core/services/realtime';
 import { MensajeGrupo } from '@shared/models/mensaje-grupo';
@@ -19,24 +19,27 @@ import { HasRole } from '@shared/directives/has-role';
 import { SubirPortada } from '../subir-portada/subir-portada';
 
 import { PostApi } from '@core/services/post-api';
+import { ComentarioApi } from '@core/services/comentario-api';
 
 type TabGrupo = 'posts' | 'chat' | 'integrantes';
 type AccionIntegrante = 'transferir' | 'expulsar';
 
-interface ComentarioDemo {
+interface ComentarioVista {
   id: string;
+  autorId: string;
   autor: string;
   contenido: string;
   fecha: Date;
 }
 
-interface PublicacionDemo {
+interface PublicacionVista {
   id: string;
+  autorId: string;
   grupoId: string;
   autor: string;
   contenido: string;
   imagen: string | null;
-  comentarios: ComentarioDemo[];
+  comentarios: ComentarioVista[];
   fecha: Date;
 }
 
@@ -71,7 +74,11 @@ export class GrupoDetalle implements OnInit {
   readonly realtime = inject(Realtime);
   private readonly destroyRef = inject(DestroyRef);
   private readonly postApi = inject(PostApi);
+  private readonly comentarioApi = inject(ComentarioApi);
   readonly guardandoPost = signal(false);
+  readonly guardandoMuro = signal(false);
+  readonly edicion = signal<{ tipo: 'post' | 'comentario'; id: string } | null>(null);
+  textoEdicion = '';
   private cargaDePosts = 0;
 
   // id del grupo que viene en la URL
@@ -91,6 +98,7 @@ export class GrupoDetalle implements OnInit {
   readonly procesando = signal(false);
 
   readonly tabActual = signal<TabGrupo>('posts');
+  readonly salaLista = signal(false);
 
   // Datos del usuario con sesion
   get usuarioActualId(): string {
@@ -120,7 +128,7 @@ export class GrupoDetalle implements OnInit {
   // borradores de comentarios, indexados por id del post
   borradoresComentarios: Record<string, string | undefined> = {};
 
-  private readonly publicaciones = signal<PublicacionDemo[]>([]);
+  private readonly publicaciones = signal<PublicacionVista[]>([]);
   private readonly mensajes = signal<MensajeDemo[]>([]);
 
   readonly postsDelGrupo = computed(() =>
@@ -156,11 +164,13 @@ constructor() {
 }
 
 private abrirSalaChat(grupoId: string): () => void {
+  this.salaLista.set(false);
   let escuchas = new Subscription();
 
   const conexion = this.realtime.alConectar()
     .pipe(takeUntilDestroyed(this.destroyRef))
     .subscribe(() => {
+      this.salaLista.set(false);
       // Al reconectar, quitamos las escuchas anteriores antes de registrarlas otra vez.
       escuchas.unsubscribe();
       escuchas = new Subscription();
@@ -170,6 +180,7 @@ private abrirSalaChat(grupoId: string): () => void {
           .pipe(takeUntilDestroyed(this.destroyRef))
           .subscribe((lista) => {
             if (lista.some((mensaje) => mensaje.grupo_id !== grupoId)) return;
+            this.salaLista.set(true);
 
             // Un mensaje en vivo puede llegar mientras el servidor consulta el historial.
             // Combinamos por id para no perderlo ni mostrarlo dos veces.
@@ -250,6 +261,7 @@ private aMensajeVista(mensaje: MensajeGrupo): MensajeDemo {
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {
       this.grupoId = params.get('id') ?? '';
+      this.edicion.set(null);
       this.cargar();
     });
   }
@@ -532,9 +544,9 @@ private aMensajeVista(mensaje: MensajeGrupo): MensajeDemo {
     const input = evento.target as HTMLInputElement;
     const archivo = input.files?.[0];
 
-    if (!archivo) return;
-
+    this.imagenPost.set(null);
     this.errorImagenPost.set('');
+    if (!archivo) return;
 
     const tiposPermitidos = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -577,28 +589,52 @@ private aMensajeVista(mensaje: MensajeGrupo): MensajeDemo {
   comentar(postId: string): void {
     const contenido = (this.borradoresComentarios[postId] ?? '').trim();
 
-    if (!this.grupo() || !this.esIntegrante() || !contenido) return;
+    if (!contenido) return;
+    void this.guardarEnMuro(this.comentarioApi.crear(postId, contenido), () => {
+      if (this.borradoresComentarios[postId]?.trim() === contenido) {
+        this.borradoresComentarios[postId] = '';
+      }
+    });
+  }
 
-    const comentario: ComentarioDemo = {
-      id: crypto.randomUUID(),
-      autor: this.nombreUsuario,
-      contenido,
-      fecha: new Date(),
-    };
+  editar(tipo: 'post' | 'comentario', id: string, contenido: string): void {
+    this.textoEdicion = contenido;
+    this.edicion.set({ tipo, id });
+  }
 
-    // Agrega el comentario al post correspondiente, sin modificar los demás
-    this.publicaciones.update((posts) =>
-      posts.map((post) => {
-        if (post.id !== postId) return post;
+  guardarEdicion(): void {
+    const edicion = this.edicion();
+    const contenido = this.textoEdicion.trim();
+    if (!edicion || !contenido) return;
+    const peticion = edicion.tipo === 'post'
+      ? this.postApi.actualizar(edicion.id, contenido)
+      : this.comentarioApi.actualizar(edicion.id, contenido);
+    void this.guardarEnMuro(peticion, () => {
+      if (this.edicion() === edicion) this.edicion.set(null);
+    });
+  }
 
-        return {
-          ...post,
-          comentarios: [...post.comentarios, comentario],
-        };
-      }),
-    );
+  eliminarDelMuro(tipo: 'post' | 'comentario', id: string): void {
+    this.confirmar.pedir('¿Deseas eliminar este contenido?', () => {
+      const peticion = tipo === 'post' ? this.postApi.eliminar(id) : this.comentarioApi.eliminar(id);
+      void this.guardarEnMuro(peticion, () => this.edicion.set(null));
+    });
+  }
 
-    this.borradoresComentarios[postId] = '';
+  private async guardarEnMuro(peticion: Observable<unknown>, alGuardar: () => void): Promise<void> {
+    const grupoId = this.grupo()?._id;
+    if (!grupoId || !this.esIntegrante() || this.guardandoMuro()) return;
+    this.guardandoMuro.set(true);
+    try {
+      await firstValueFrom(peticion);
+      if (grupoId !== this.grupoId) return;
+      alGuardar();
+      await this.cargarPosts(grupoId);
+    } catch {
+      // El interceptor notifica el error y el borrador queda disponible.
+    } finally {
+      this.guardandoMuro.set(false);
+    }
   }
 
   enviarMensaje(): void {
@@ -647,7 +683,7 @@ private aMensajeVista(mensaje: MensajeGrupo): MensajeDemo {
 
 private async cargarPosts(grupoId: string): Promise<void> {
   const carga = ++this.cargaDePosts;
-  const posts: PublicacionDemo[] = [];
+  const posts: PublicacionVista[] = [];
   let pagina = 1;
   let totalPaginas: number;
 
@@ -661,6 +697,7 @@ private async cargarPosts(grupoId: string): Promise<void> {
       for (const post of respuesta.data) {
         posts.push({
           id: post._id,
+          autorId: post.usuario_id,
           grupoId: post.grupo_id,
           autor: post.usuario_id === this.usuarioActualId
             ? this.nombreUsuario
@@ -676,6 +713,11 @@ private async cargarPosts(grupoId: string): Promise<void> {
       pagina++;
     } while (pagina <= totalPaginas);
 
+    await Promise.all(posts.map(async (post) => {
+      post.comentarios = await this.cargarComentarios(post.id);
+    }));
+    if (grupoId !== this.grupoId || carga !== this.cargaDePosts || !this.esIntegrante()) return;
+
     // El muro muestra primero las publicaciones más recientes.
     posts.sort((a, b) => b.fecha.getTime() - a.fecha.getTime());
     this.publicaciones.set(posts);
@@ -683,6 +725,30 @@ private async cargarPosts(grupoId: string): Promise<void> {
     // El interceptor ya muestra el error de la API.
     // Conservamos el muro actual si falla la consulta.
   }
+}
+
+private async cargarComentarios(postId: string): Promise<ComentarioVista[]> {
+  const comentarios: ComentarioVista[] = [];
+  let pagina = 1;
+  let totalPaginas: number;
+  do {
+    const respuesta = await firstValueFrom(this.comentarioApi.listar(postId, pagina));
+    for (const comentario of respuesta.data) {
+      const usuario = comentario.usuario_id;
+      const autorId = typeof usuario === 'string' ? usuario : usuario?._id ?? '';
+      const nombre = typeof usuario === 'object' ? usuario?.nombre : undefined;
+      comentarios.push({
+        id: comentario._id,
+        autorId,
+        autor: nombre ?? (autorId ? this.nombreIntegrante(autorId) : 'Usuario'),
+        contenido: comentario.contenido,
+        fecha: new Date(comentario.fecha),
+      });
+    }
+    totalPaginas = respuesta.totalPaginas;
+    pagina++;
+  } while (pagina <= totalPaginas);
+  return comentarios;
 }
 }
 
