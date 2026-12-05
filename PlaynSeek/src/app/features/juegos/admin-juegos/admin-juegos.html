@@ -1,0 +1,306 @@
+<section class="admin-juegos-pagina" aria-labelledby="titulo-admin-juegos">
+  <div class="barra-superior">
+    <a routerLink="/juegos" class="enlace-volver">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      Volver al catálogo
+    </a>
+  </div>
+
+  <header class="cabecera">
+    <p class="eyebrow">ADMINISTRACIÓN DEL CATÁLOGO</p>
+    <h1 id="titulo-admin-juegos">Gestión de juegos (RAWG)</h1>
+    <p class="subtitulo">
+      Importa nuevos títulos desde la API de RAWG, edita sus metadatos o desactiva juegos del catálogo.
+    </p>
+  </header>
+
+  <!-- SECCIÓN 1: Buscar e importar desde RAWG -->
+  <section class="panel pns-tarjeta" aria-labelledby="sec-rawg">
+    <h2 id="sec-rawg" class="panel-titulo">
+      <i class="bi bi-cloud-download" aria-hidden="true"></i>
+      Importar desde RAWG
+    </h2>
+
+    <form class="buscador-rawg" (submit)="$event.preventDefault(); buscarEnRawg()">
+      <label for="input-buscar-rawg" class="visually-hidden">Buscar juego en RAWG</label>
+      <input
+        #rawgInput
+        id="input-buscar-rawg"
+        type="search"
+        placeholder="Ej. Valorant, Elden Ring, Halo..."
+        [value]="terminoRawg()"
+        (input)="alEscribirRawg(rawgInput.value)"
+      />
+      <button type="submit" class="btn btn-pns" [disabled]="buscandoRawg()">
+        @if (buscandoRawg()) {
+          <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+          Buscando...
+        } @else {
+          <i class="bi bi-search me-1" aria-hidden="true"></i>
+          Buscar en RAWG
+        }
+      </button>
+    </form>
+
+    @if (buscandoRawg()) {
+      <div class="estado-centro" role="status">
+        <div class="spinner-border spinner-border-sm" aria-hidden="true"></div>
+        <span>Consultando catálogo de RAWG...</span>
+      </div>
+    } @else if (resultadosRawg().length > 0) {
+      <div class="resultados-rawg">
+        @for (item of resultadosRawg(); track item.id) {
+          <article class="rawg-fila">
+            <div class="rawg-info">
+              @if (item.background_image) {
+                <img
+                  [src]="item.background_image"
+                  [alt]="item.name"
+                  class="rawg-thumb"
+                  width="72"
+                  height="48"
+                  loading="lazy"
+                  decoding="async"
+                />
+              } @else {
+                <div class="rawg-thumb respaldo" aria-hidden="true">
+                  <i class="bi bi-controller"></i>
+                </div>
+              }
+              <div>
+                <h3 class="rawg-nombre">{{ item.name }}</h3>
+                <p class="rawg-meta">
+                  RAWG #{{ item.id }}
+                  @if (item.released) {
+                    · {{ item.released }}
+                  }
+                  @if (item.rating) {
+                    · ★ {{ item.rating }}
+                  }
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-sm btn-pns"
+              [disabled]="importandoId() === item.id || yaImportado(item.id)"
+              (click)="importar(item)"
+            >
+              @if (importandoId() === item.id) {
+                <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                Importando...
+              } @else if (yaImportado(item.id)) {
+                Ya en catálogo
+              } @else {
+                + Importar
+              }
+            </button>
+          </article>
+        }
+      </div>
+    } @else if (busquedaRealizada()) {
+      <p class="texto-vacio">No se encontraron juegos en RAWG para «{{ terminoRawg() }}».</p>
+    }
+  </section>
+
+  <!-- SECCIÓN 2: Formulario de edición -->
+  @if (juegoEnEdicion(); as editando) {
+    <section class="panel pns-tarjeta panel-edicion" aria-labelledby="sec-edicion">
+      <div class="edicion-cabecera">
+        <h2 id="sec-edicion" class="panel-titulo mb-0">
+          <i class="bi bi-pencil-square" aria-hidden="true"></i>
+          Editando: {{ editando.titulo }}
+        </h2>
+        <button type="button" class="boton-secundario" (click)="cancelarEdicion()">
+          Cancelar
+        </button>
+      </div>
+
+      <form [formGroup]="formularioEdicion" (ngSubmit)="guardarEdicion()" class="form-edicion">
+        <div class="campo">
+          <label for="edit-titulo">Título *</label>
+          <input
+            id="edit-titulo"
+            type="text"
+            formControlName="titulo"
+            [attr.aria-invalid]="
+              formularioEdicion.controls.titulo.touched &&
+              formularioEdicion.controls.titulo.invalid
+            "
+          />
+          @if (
+            formularioEdicion.controls.titulo.touched &&
+            formularioEdicion.controls.titulo.invalid
+          ) {
+            <small class="error-texto" role="alert">
+              El título es obligatorio (mínimo 2 caracteres).
+            </small>
+          }
+        </div>
+
+        <div class="campo">
+          <label for="edit-imagen">URL de imagen</label>
+          <input
+            id="edit-imagen"
+            type="url"
+            formControlName="imagen"
+            placeholder="https://..."
+          />
+        </div>
+
+        <div class="campo">
+          <label for="edit-generos">Géneros (separados por coma)</label>
+          <input
+            id="edit-generos"
+            type="text"
+            formControlName="generosTexto"
+            placeholder="Acción, Shooter, RPG"
+          />
+        </div>
+
+        <div class="campo">
+          <span class="etiqueta-grupo">Plataformas</span>
+          <div class="pildoras-plat" role="group" aria-label="Seleccionar plataformas del juego">
+            @for (plat of plataformasCatalogo; track plat) {
+              <button
+                type="button"
+                class="pildora-plat"
+                [class.activa]="plataformasEdicion().includes(plat)"
+                (click)="alternarPlataformaEdicion(plat)"
+              >
+                <i [class]="'bi ' + iconoPlataforma(plat)" aria-hidden="true"></i>
+                {{ etiquetaPlataforma(plat) }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="acciones-edicion">
+          <button type="button" class="boton-secundario" (click)="cancelarEdicion()">
+            Cancelar
+          </button>
+          <button type="submit" class="btn btn-pns" [disabled]="guardandoEdicion()">
+            @if (guardandoEdicion()) {
+              <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+              Guardando...
+            } @else {
+              Guardar cambios
+            }
+          </button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <!-- SECCIÓN 3: Juegos activos en la base de datos -->
+  <section class="panel pns-tarjeta" aria-labelledby="sec-catalogo-db">
+    <div class="catalogo-cabecera">
+      <h2 id="sec-catalogo-db" class="panel-titulo mb-0">
+        <i class="bi bi-collection" aria-hidden="true"></i>
+        Juegos en catálogo ({{ total() }})
+      </h2>
+      <button type="button" class="boton-secundario" (click)="cargarCatalogo()">
+        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+        Actualizar
+      </button>
+    </div>
+
+    @if (cargando()) {
+      <div class="estado-centro" role="status">
+        <div class="spinner-border" aria-hidden="true"></div>
+        <span>Cargando catálogo...</span>
+      </div>
+    } @else if (error()) {
+      <div class="alerta-error" role="alert">
+        <p>No se pudo cargar el listado de juegos desde la API.</p>
+        <button type="button" class="btn btn-pns btn-sm" (click)="cargarCatalogo()">
+          Reintentar
+        </button>
+      </div>
+    } @else if (juegos().length === 0) {
+      <p class="texto-vacio">
+        Aún no hay juegos activos en la base de datos. Usa el buscador de RAWG arriba para importar el primero.
+      </p>
+    } @else {
+      <div class="lista-catalogo">
+        @for (juego of juegos(); track juego._id) {
+          <article class="juego-fila">
+            <div class="rawg-info">
+              @if (juego.imagen) {
+                <img
+                  [src]="juego.imagen"
+                  [alt]="juego.titulo"
+                  class="rawg-thumb"
+                  width="72"
+                  height="48"
+                  loading="lazy"
+                  decoding="async"
+                />
+              } @else {
+                <div class="rawg-thumb respaldo" aria-hidden="true">
+                  <i class="bi bi-controller"></i>
+                </div>
+              }
+              <div>
+                <h3 class="rawg-nombre">
+                  <a [routerLink]="['/juegos', juego._id]">{{ juego.titulo }}</a>
+                </h3>
+                <p class="rawg-meta">
+                  RAWG #{{ juego.id_api }}
+                  @if (juego.generos.length > 0) {
+                    · {{ juego.generos.join(', ') }}
+                  }
+                </p>
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                  @for (plat of juego.plataformas; track plat) {
+                    <span class="badge" [appPlatformBadge]="plat">
+                      {{ etiquetaPlataforma(plat) }}
+                    </span>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="fila-acciones">
+              <button
+                type="button"
+                class="boton-secundario"
+                (click)="iniciarEdicion(juego)"
+              >
+                <i class="bi bi-pencil" aria-hidden="true"></i>
+                Editar
+              </button>
+              <button
+                type="button"
+                class="boton-peligro"
+                [disabled]="procesandoId() === juego._id"
+                (click)="eliminarJuego(juego)"
+              >
+                <i class="bi bi-trash3" aria-hidden="true"></i>
+                Eliminar
+              </button>
+            </div>
+          </article>
+        }
+      </div>
+
+      @if (totalPaginas() > 1) {
+        <nav class="paginacion" aria-label="Paginación de administración de juegos">
+          <button type="button" class="boton-secundario" [disabled]="pagina() === 1" (click)="paginaAnterior()">
+            ← Anterior
+          </button>
+          <span>Página {{ pagina() }} de {{ totalPaginas() }}</span>
+          <button
+            type="button"
+            class="boton-secundario"
+            [disabled]="pagina() === totalPaginas()"
+            (click)="paginaSiguiente()"
+          >
+            Siguiente →
+          </button>
+        </nav>
+      }
+    }
+  </section>
+</section>

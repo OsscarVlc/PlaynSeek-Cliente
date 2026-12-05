@@ -9,6 +9,15 @@
     </div>
 
     <div class="cabecera-acciones">
+      <a
+        *appHasRole="['administrador']"
+        routerLink="/juegos/gestion"
+        class="btn btn-pns btn-sm"
+      >
+        <i class="bi bi-gear-fill me-1" aria-hidden="true"></i>
+        Gestionar catálogo (RAWG)
+      </a>
+
       <button
         type="button"
         class="boton-mis-juegos"
@@ -17,9 +26,7 @@
       >
         <i class="bi bi-collection-play" aria-hidden="true"></i>
         <span>Mis juegos</span>
-        <span class="contador-pastilla">{{
-          juegosDemo.juegosActivos().length
-        }}</span>
+        <span class="contador-pastilla">{{ usuarioApi.juegosActivos().length }}</span>
       </button>
 
       <a routerLink="/perfil" class="boton-perfil-juegos">
@@ -34,23 +41,22 @@
     <input
       #buscarInput
       type="search"
-      placeholder="Buscar juegos en la base de datos de RAWG..."
-      [value]="busqueda()"
-      (input)="busqueda.set(buscarInput.value)"
+      placeholder="Filtrar juegos del catálogo por título o género..."
+      [value]="busquedaInput()"
+      (input)="alEscribirBusqueda(buscarInput.value)"
       aria-label="Buscar juegos por título o género"
     />
-    @if (busqueda()) {
+    @if (busquedaInput()) {
       <button
         type="button"
         class="boton-limpiar-busqueda"
-        (click)="busqueda.set('')"
+        (click)="limpiarBusqueda()"
       >
         Limpiar
       </button>
     }
     <div class="insignia-rawg" aria-hidden="true">
       <span>Catálogo RAWG</span>
-      <kbd>⌘K</kbd>
     </div>
   </div>
 
@@ -58,7 +64,7 @@
     <div class="grupo-filtro">
       <span class="etiqueta-filtro">GÉNERO</span>
       <div class="pildoras" role="group" aria-label="Filtrar por género">
-        @for (genero of generosDisponibles; track genero) {
+        @for (genero of generosDisponibles(); track genero) {
           <button
             type="button"
             class="pildora"
@@ -92,9 +98,9 @@
   <div class="barra-resultados">
     <div class="titulo-resultados">
       <h2>{{ tituloSeccion() }}</h2>
-      <span class="total-juegos">
-        {{ juegosFiltrados().length }}
-        {{ juegosFiltrados().length === 1 ? 'juego' : 'juegos' }}
+      <span class="total-juegos" role="status">
+        {{ juegosFiltrados().length }} de {{ total() }}
+        {{ total() === 1 ? 'juego' : 'juegos' }}
       </span>
     </div>
 
@@ -106,149 +112,197 @@
         [value]="orden()"
         (change)="orden.set($any(ordenSelect.value))"
       >
-        <option value="popularidad">Popularidad</option>
-        <option value="rating">Calificación RAWG</option>
-        <option value="squad">Buscando squad</option>
         <option value="nombre">Nombre (A-Z)</option>
+        <option value="plataformas">Más plataformas</option>
+        <option value="generos">Más géneros</option>
       </select>
     </div>
   </div>
 
-  <div class="catalogo-layout" [class.sin-preview]="!juegoPreview()">
-    <div class="columna-grid">
-      @if (juegosFiltrados().length > 0) {
-        <div class="tarjetas-grid">
-          @for (juego of juegosFiltrados(); track juego._id) {
-            @let meta = metadatosDe(juego._id);
-            @let seleccionado = juegoPreview()?._id === juego._id;
-            @let activo = juegosDemo.estaJugandoActualmente(juego._id);
+  @if (cargando()) {
+    <div class="estado-vacio pns-tarjeta" role="status">
+      <div class="spinner-border" aria-hidden="true"></div>
+      <p class="mt-2 mb-0">Cargando catálogo de juegos...</p>
+    </div>
+  } @else if (error()) {
+    <div class="estado-vacio pns-tarjeta" role="alert">
+      <i class="bi bi-exclamation-triangle fs-2 text-warning" aria-hidden="true"></i>
+      <h3 class="mt-2">No pudimos cargar el catálogo</h3>
+      <p class="text-secondary small mb-3">
+        Revisa tu conexión con el servidor e inténtalo de nuevo.
+      </p>
+      <button type="button" class="btn btn-pns" (click)="cargar()">
+        Reintentar
+      </button>
+    </div>
+  } @else {
+    <div class="catalogo-layout" [class.sin-preview]="!juegoPreview()">
+      <div class="columna-grid">
+        @if (juegosFiltrados().length > 0) {
+          <div class="tarjetas-grid">
+            @for (juego of juegosFiltrados(); track juego._id) {
+              @let seleccionado = juegoPreview()?._id === juego._id;
+              @let activo = usuarioApi.estaJugandoActualmente(juego._id);
 
-            <article
-              class="juego-card pns-tarjeta"
-              [class.seleccionada]="seleccionado"
-              tabindex="0"
-              (click)="seleccionarJuego(juego)"
-              (keydown.enter)="seleccionarJuego(juego)"
-            >
-              <div class="portada-contenedor">
-                <div class="portada-respaldo">
-                  <i class="bi bi-controller" aria-hidden="true"></i>
-                  <span>{{ juego.titulo }}</span>
-                </div>
+              <article
+                class="juego-card pns-tarjeta"
+                [class.seleccionada]="seleccionado"
+                tabindex="0"
+                (click)="seleccionarJuego(juego)"
+                (keydown.enter)="seleccionarJuego(juego)"
+              >
+                <div class="portada-contenedor">
+                  @if (juego.imagen) {
+                    <img
+                      [src]="juego.imagen"
+                      [alt]="juego.titulo"
+                      class="portada-img"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  } @else {
+                    <div class="portada-respaldo">
+                      <i class="bi bi-controller" aria-hidden="true"></i>
+                      <span>{{ juego.titulo }}</span>
+                    </div>
+                  }
 
-                @if (seleccionado) {
-                  <span class="insignia-preview">
-                    <i class="bi bi-check2" aria-hidden="true"></i>
-                    En vista previa
-                  </span>
-                } @else if (activo) {
-                  <span class="insignia-activo">
-                    <i class="bi bi-controller" aria-hidden="true"></i>
-                    En tu rotación
-                  </span>
-                }
-
-                <span class="insignia-rating" [appRatingBadge]="meta.rating">
-                  <i class="bi bi-star-fill" aria-hidden="true"></i>
-                  {{ meta.rating }}
-                </span>
-              </div>
-
-              <div class="card-cuerpo">
-                <h3 class="juego-titulo">{{ juego.titulo }}</h3>
-
-                <div class="iconos-plataformas">
-                  @for (plat of juego.plataformas; track plat) {
-                    <span
-                      class="badge-plat"
-                      [appPlatformBadge]="plat"
-                      [title]="juegosDemo.etiquetaPlataforma(plat)"
-                    >
-                      <i
-                        [class]="'bi ' + juegosDemo.iconoPlataforma(plat)"
-                        aria-hidden="true"
-                      ></i>
-                      {{ juegosDemo.etiquetaPlataforma(plat) }}
+                  @if (seleccionado) {
+                    <span class="insignia-preview">
+                      <i class="bi bi-check2" aria-hidden="true"></i>
+                      En vista previa
+                    </span>
+                  } @else if (activo) {
+                    <span class="insignia-activo">
+                      <i class="bi bi-controller" aria-hidden="true"></i>
+                      En tu rotación
                     </span>
                   }
-                </div>
 
-                <div class="etiquetas-genero">
-                  @for (gen of juego.generos; track gen) {
-                    <span class="chip-genero">{{ gen }}</span>
-                  }
-                </div>
-
-                <footer class="card-pie">
-                  <span class="squad-indicador">
-                    <span class="punto-verde" aria-hidden="true"></span>
-                    {{ meta.buscandoSquad }} buscando squad
+                  <span class="insignia-rating">
+                    RAWG #{{ juego.id_api }}
                   </span>
+                </div>
 
-                  <a
-                    [routerLink]="['/juegos', juego._id]"
-                    class="enlace-detalle"
-                    (click)="$event.stopPropagation()"
-                  >
-                    Detalle ↗
-                  </a>
-                </footer>
-              </div>
-            </article>
-          }
-        </div>
+                <div class="card-cuerpo">
+                  <h3 class="juego-titulo">{{ juego.titulo }}</h3>
 
-        <footer class="catalogo-pie">
-          <span>
-            Vista previa estática del catálogo · Metadatos RAWG · ID sincronizado
-          </span>
-          <div class="paginacion-demo" aria-label="Paginación de muestra">
-            <span class="pagina-item activa">1</span>
-            <button
-              type="button"
-              class="pagina-item"
-              (click)="
-                notificacion.info(
-                  'Mostrando la totalidad de juegos de prueba en la página 1.'
-                )
-              "
-            >
-              2
-            </button>
+                  <div class="iconos-plataformas">
+                    @for (plat of juego.plataformas; track plat) {
+                      <span
+                        class="badge-plat"
+                        [appPlatformBadge]="plat"
+                        [title]="etiquetaPlataforma(plat)"
+                      >
+                        <i
+                          [class]="'bi ' + iconoPlataforma(plat)"
+                          aria-hidden="true"
+                        ></i>
+                        {{ etiquetaPlataforma(plat) }}
+                      </span>
+                    }
+                  </div>
+
+                  <div class="etiquetas-genero">
+                    @for (gen of juego.generos; track gen) {
+                      <span class="chip-genero">{{ gen }}</span>
+                    }
+                  </div>
+
+                  <footer class="card-pie">
+                    <span class="squad-indicador">
+                      @if (usuarioApi.estaBuscandoEquipo(juego._id)) {
+                        <span class="punto-verde" aria-hidden="true"></span>
+                        Buscando squad
+                      } @else if (activo) {
+                        En tu rotación
+                      } @else {
+                        Catálogo activo
+                      }
+                    </span>
+
+                    <a
+                      [routerLink]="['/juegos', juego._id]"
+                      class="enlace-detalle"
+                      (click)="$event.stopPropagation()"
+                    >
+                      Detalle ↗
+                    </a>
+                  </footer>
+                </div>
+              </article>
+            }
           </div>
-        </footer>
-      } @else {
-        <div class="estado-vacio pns-tarjeta">
-          <i class="bi bi-controller fs-2 text-primary" aria-hidden="true"></i>
-          <h3 class="mt-2">No encontramos juegos con esos filtros</h3>
-          <p class="text-secondary small mb-3">
-            Prueba con otro género, plataforma o restablece la búsqueda para
-            explorar todo el catálogo.
-          </p>
-          <button
-            type="button"
-            class="btn btn-pns"
-            (click)="limpiarFiltros()"
-          >
-            Restablecer filtros
-          </button>
-        </div>
-      }
-    </div>
 
-    @if (juegoPreview(); as juego) {
-      @if (metaPreview(); as meta) {
+          <footer class="catalogo-pie mt-3">
+            <span>
+              Página {{ pagina() }} de {{ totalPaginas() || 1 }} · {{ total() }} juegos en catálogo
+            </span>
+
+            @if (totalPaginas() > 1) {
+              <nav class="paginacion-demo" aria-label="Paginación del catálogo de juegos">
+                <button
+                  type="button"
+                  class="pagina-item"
+                  [disabled]="pagina() === 1"
+                  (click)="paginaAnterior()"
+                >
+                  ← Anterior
+                </button>
+                <span class="pagina-item activa">{{ pagina() }}</span>
+                <button
+                  type="button"
+                  class="pagina-item"
+                  [disabled]="pagina() === totalPaginas()"
+                  (click)="paginaSiguiente()"
+                >
+                  Siguiente →
+                </button>
+              </nav>
+            }
+          </footer>
+        } @else {
+          <div class="estado-vacio pns-tarjeta">
+            <i class="bi bi-controller fs-2 text-primary" aria-hidden="true"></i>
+            <h3 class="mt-2">No encontramos juegos</h3>
+            <p class="text-secondary small mb-3">
+              @if (juegos().length === 0) {
+                Aún no hay juegos importados en el catálogo.
+              } @else {
+                Prueba con otro género, plataforma o restablece la búsqueda.
+              }
+            </p>
+            @if (juegos().length > 0) {
+              <button
+                type="button"
+                class="btn btn-pns"
+                (click)="limpiarFiltros()"
+              >
+                Restablecer filtros
+              </button>
+            } @else {
+              <a
+                *appHasRole="['administrador']"
+                routerLink="/juegos/gestion"
+                class="btn btn-pns"
+              >
+                Importar juegos desde RAWG
+              </a>
+            }
+          </div>
+        }
+      </div>
+
+      @if (juegoPreview(); as juego) {
         <app-juego-preview
           [juego]="juego"
-          [meta]="meta"
-          [jugadores]="jugadoresPreview()"
+          [procesando]="procesandoJuegoId() === juego._id"
           (cerrar)="cerrarPreview()"
           (alternarJugando)="alternarJugandoActualmente($event)"
           (alternarSquad)="alternarBuscaSquad($event)"
           (marcarJugadoAntes)="marcarJugadoAntes($event)"
-          (conectar)="conectarConJugador(juego, $event)"
         ></app-juego-preview>
       }
-    }
-  </div>
+    </div>
+  }
 </section>

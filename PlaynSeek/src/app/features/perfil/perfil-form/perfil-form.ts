@@ -1,12 +1,21 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { switchMap } from 'rxjs';
 
 import { Auth } from '@core/services/auth';
 import { Confirm } from '@core/services/confirm';
+import { JuegoApi } from '@core/services/juego-api';
 import { Notification } from '@core/services/notification';
+import { ActualizarPerfilDto, UsuarioApi } from '@core/services/usuario-api';
 import { PlatformBadge } from '@shared/directives/platform-badge';
-import { USUARIOS_MOCK } from '@shared/mock/usuarios.mock';
 import { Juego } from '@shared/models/juego';
 import {
   IDIOMAS,
@@ -18,23 +27,32 @@ import {
   PlataformaUsuario,
   SEXOS,
   Sexo,
+  Usuario,
 } from '@shared/models/usuario';
-import { JuegosDemoService } from '../../juegos/services/juegos-demo';
+import { etiquetaPlataforma, iconoPlataforma } from '@shared/utils/plataformas';
+import { noSoloEspacios } from '@shared/validators/no-solo-espacios';
+
+const TIPOS_FOTO_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp'];
+const TAMANO_MAX_FOTO_BYTES = 5 * 1024 * 1024;
 
 @Component({
   selector: 'app-perfil-form',
   imports: [ReactiveFormsModule, RouterLink, PlatformBadge],
   templateUrl: './perfil-form.html',
   styleUrl: './perfil-form.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PerfilForm {
-  private fb = inject(FormBuilder);
-  auth = inject(Auth);
-  juegosDemo = inject(JuegosDemoService);
-  notificacion = inject(Notification);
-  confirmar = inject(Confirm);
+export class PerfilForm implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly router = inject(Router);
+  readonly auth = inject(Auth);
+  readonly usuarioApi = inject(UsuarioApi);
+  private readonly juegoApi = inject(JuegoApi);
+  private readonly notificacion = inject(Notification);
+  private readonly confirmar = inject(Confirm);
 
-  private readonly baseUsuario = USUARIOS_MOCK[0];
+  readonly etiquetaPlataforma = etiquetaPlataforma;
+  readonly iconoPlataforma = iconoPlataforma;
 
   readonly sexos = SEXOS;
   readonly modosDisponibles = MODOS_DE_JUEGO;
@@ -58,7 +76,7 @@ export class PerfilForm {
     { valor: 'madrugada', etiqueta: 'Madrugada (00:00+)', icono: 'bi-stars' },
   ];
 
-  readonly zonasHorarias = [
+  readonly zonasHorariasBase = [
     'America/Mexico_City',
     'America/Monterrey',
     'America/Bogota',
@@ -68,56 +86,58 @@ export class PerfilForm {
     'Europe/Madrid',
   ];
 
-  readonly fotoPreview = signal<string | null>(
-    this.baseUsuario.foto_perfil ?? null
-  );
-  readonly disponibilidad = signal<string[]>([
-    ...(this.baseUsuario.disponibilidad ?? ['lunes', 'miércoles', 'viernes']),
-  ]);
-  readonly horarioJuego = signal<string[]>([
-    ...(this.baseUsuario.horario_juego ?? ['noche']),
-  ]);
-  readonly idiomas = signal<Idioma[]>([
-    ...(this.baseUsuario.idiomas ?? ['español', 'inglés']),
-  ]);
-  readonly modosJuego = signal<ModoDeJuego[]>([
-    ...(this.baseUsuario.modo_juego ?? ['competitivo', 'cooperativo']),
-  ]);
-  readonly plataformas = signal<PlataformaUsuario[]>([
-    ...(this.baseUsuario.plataformas ?? [
-      { nombre: 'pc', gamertag: 'OsscarVlc' },
-      { nombre: 'playstation', gamertag: 'Oscar_PS' },
-    ]),
-  ]);
+  // Estado de red y datos
+  readonly cargando = signal(true);
+  readonly errorCarga = signal(false);
+  readonly guardando = signal(false);
+  readonly desactivando = signal(false);
+  readonly procesandoJuego = signal(false);
 
-  readonly nuevaPlataforma = signal<Plataforma>('xbox');
+  private readonly perfilBase = signal<Usuario | null>(null);
+  readonly catalogoJuegos = signal<Juego[]>([]);
+
+  // Foto de perfil
+  readonly fotoPreview = signal<string | null>(null);
+  readonly archivoFoto = signal<File | null>(null);
+  readonly fotoEliminada = signal(false);
+
+  // Colecciones editables del perfil
+  readonly disponibilidad = signal<string[]>([]);
+  readonly horarioJuego = signal<string[]>([]);
+  readonly idiomas = signal<Idioma[]>([]);
+  readonly modosJuego = signal<ModoDeJuego[]>([]);
+  readonly plataformas = signal<PlataformaUsuario[]>([]);
+
+  readonly nuevaPlataforma = signal<Plataforma>('pc');
   readonly nuevoGamertag = signal<string>('');
-  readonly juegoParaAgregar = signal<string>('j2');
+  readonly juegoParaAgregar = signal<string>('');
 
-  readonly formulario = this.fb.nonNullable.group({
-    nombre: [
-      this.auth.usuarioActual?.nombre ?? this.baseUsuario.nombre,
-      [Validators.required, Validators.minLength(3), Validators.maxLength(50)],
-    ],
-    correo: [
-      this.auth.usuarioActual?.correo ?? this.baseUsuario.correo,
-      [Validators.required, Validators.email],
-    ],
-    edad: [
-      this.baseUsuario.edad ?? 22,
-      [Validators.required, Validators.min(13), Validators.max(99)],
-    ],
-    sexo: [(this.baseUsuario.sexo ?? 'masculino') as Sexo, [Validators.required]],
-    zona_horaria: [
-      this.baseUsuario.zona_horaria ?? 'America/Mexico_City',
-      [Validators.required],
-    ],
+  readonly formulario = this.fb.group({
+    nombre: this.fb.nonNullable.control(this.auth.usuarioActual?.nombre ?? '', [
+      Validators.required,
+      Validators.minLength(3),
+      Validators.maxLength(50),
+      noSoloEspacios(),
+    ]),
+    correo: this.fb.nonNullable.control(this.auth.usuarioActual?.correo ?? '', [
+      Validators.required,
+      Validators.email,
+    ]),
+    edad: this.fb.control<number | null>(null, [Validators.min(13), Validators.max(99)]),
+    sexo: this.fb.nonNullable.control<Sexo | ''>(''),
+    zona_horaria: this.fb.nonNullable.control<string>(''),
+  });
+
+  readonly zonasHorarias = computed<string[]>(() => {
+    const zonaGuardada = this.perfilBase()?.zona_horaria;
+    if (zonaGuardada && !this.zonasHorariasBase.includes(zonaGuardada)) {
+      return [zonaGuardada, ...this.zonasHorariasBase];
+    }
+    return this.zonasHorariasBase;
   });
 
   readonly juegosNoActivos = computed<Juego[]>(() =>
-    this.juegosDemo
-      .juegos()
-      .filter((j) => !this.juegosDemo.estaJugandoActualmente(j._id))
+    this.catalogoJuegos().filter((j) => !this.usuarioApi.estaJugandoActualmente(j._id)),
   );
 
   readonly porcentajeCompletado = computed<number>(() => {
@@ -127,9 +147,67 @@ export class PerfilForm {
     if (this.idiomas().length > 0) puntos++;
     if (this.modosJuego().length > 0) puntos++;
     if (this.plataformas().length > 0) puntos++;
-    if (this.juegosDemo.juegosActivos().length > 0) puntos++;
+    if (this.usuarioApi.juegosActivos().length > 0) puntos++;
     return Math.round((puntos / 8) * 100);
   });
+
+  ngOnInit(): void {
+    this.cargarPerfil();
+    this.cargarCatalogoJuegos();
+  }
+
+  cargarPerfil(): void {
+    this.cargando.set(true);
+    this.errorCarga.set(false);
+
+    this.usuarioApi.obtenerPerfil().subscribe({
+      next: (usuario) => {
+        this.perfilBase.set(usuario);
+        this.aplicarUsuarioEnFormulario(usuario);
+        this.cargando.set(false);
+      },
+      error: () => {
+        this.errorCarga.set(true);
+        this.cargando.set(false);
+      },
+    });
+  }
+
+  private cargarCatalogoJuegos(): void {
+    this.juegoApi.listar(1, 50).subscribe({
+      next: (res) => {
+        this.catalogoJuegos.set(res.data);
+        const primeroDisponible = res.data.find(
+          (j) => !this.usuarioApi.estaJugandoActualmente(j._id),
+        );
+        if (primeroDisponible) {
+          this.juegoParaAgregar.set(primeroDisponible._id);
+        }
+      },
+      error: () => {
+        // Si el catalogo no carga, el resto del perfil sigue siendo editable
+        this.catalogoJuegos.set([]);
+      },
+    });
+  }
+
+  private aplicarUsuarioEnFormulario(usuario: Usuario): void {
+    this.formulario.reset({
+      nombre: usuario.nombre ?? '',
+      correo: usuario.correo ?? '',
+      edad: usuario.edad ?? null,
+      sexo: (usuario.sexo ?? '') as Sexo | '',
+      zona_horaria: usuario.zona_horaria ?? '',
+    });
+    this.fotoPreview.set(usuario.foto_perfil || null);
+    this.archivoFoto.set(null);
+    this.fotoEliminada.set(false);
+    this.disponibilidad.set([...(usuario.disponibilidad ?? [])]);
+    this.horarioJuego.set([...(usuario.horario_juego ?? [])]);
+    this.idiomas.set([...(usuario.idiomas ?? [])]);
+    this.modosJuego.set([...(usuario.modo_juego ?? [])]);
+    this.plataformas.set([...(usuario.plataformas ?? [])]);
+  }
 
   iniciales(): string {
     const nombre = this.formulario.controls.nombre.value || 'Jugador';
@@ -148,17 +226,26 @@ export class PerfilForm {
       return;
     }
 
-    if (archivo.size > 5 * 1024 * 1024) {
+    if (!TIPOS_FOTO_PERMITIDOS.includes(archivo.type)) {
+      this.notificacion.error('Formato no permitido. Usa JPG, PNG o WebP.');
+      input.value = '';
+      return;
+    }
+
+    if (archivo.size > TAMANO_MAX_FOTO_BYTES) {
       this.notificacion.error('La imagen supera el tamaño máximo de 5 MB.');
       input.value = '';
       return;
     }
 
+    this.archivoFoto.set(archivo);
+    this.fotoEliminada.set(false);
+
     const lector = new FileReader();
     lector.onload = () => {
       if (typeof lector.result === 'string') {
         this.fotoPreview.set(lector.result);
-        this.notificacion.exito('Foto de perfil cargada en vista previa.');
+        this.notificacion.info('Foto lista. Guarda cambios para subirla a tu perfil.');
       }
     };
     lector.readAsDataURL(archivo);
@@ -166,43 +253,39 @@ export class PerfilForm {
 
   quitarFoto(input: HTMLInputElement): void {
     this.confirmar.pedir(
-      '¿Deseas eliminar tu foto de perfil actual y volver a mostrar tus iniciales?',
+      '¿Deseas quitar tu foto de perfil y volver a mostrar tus iniciales al guardar?',
       () => {
         this.fotoPreview.set(null);
+        this.archivoFoto.set(null);
+        this.fotoEliminada.set(true);
         input.value = '';
-        this.notificacion.info('Foto de perfil eliminada.');
+        this.notificacion.info('Foto marcada para quitar. Guarda cambios para confirmar.');
       },
-      'Quitar foto de perfil'
+      'Quitar foto de perfil',
     );
   }
 
   alternarDia(dia: string): void {
     this.disponibilidad.update((lista) =>
-      lista.includes(dia) ? lista.filter((d) => d !== dia) : [...lista, dia]
+      lista.includes(dia) ? lista.filter((d) => d !== dia) : [...lista, dia],
     );
   }
 
   alternarHorario(bloque: string): void {
     this.horarioJuego.update((lista) =>
-      lista.includes(bloque)
-        ? lista.filter((b) => b !== bloque)
-        : [...lista, bloque]
+      lista.includes(bloque) ? lista.filter((b) => b !== bloque) : [...lista, bloque],
     );
   }
 
   alternarIdioma(idioma: Idioma): void {
     this.idiomas.update((lista) =>
-      lista.includes(idioma)
-        ? lista.filter((i) => i !== idioma)
-        : [...lista, idioma]
+      lista.includes(idioma) ? lista.filter((i) => i !== idioma) : [...lista, idioma],
     );
   }
 
   alternarModo(modo: ModoDeJuego): void {
     this.modosJuego.update((lista) =>
-      lista.includes(modo)
-        ? lista.filter((m) => m !== modo)
-        : [...lista, modo]
+      lista.includes(modo) ? lista.filter((m) => m !== modo) : [...lista, modo],
     );
   }
 
@@ -211,24 +294,22 @@ export class PerfilForm {
     const gamertag = this.nuevoGamertag().trim();
 
     if (!gamertag) {
-      this.notificacion.advertencia(
-        'Escribe tu gamertag o ID antes de agregar la plataforma.'
-      );
+      this.notificacion.advertencia('Escribe tu gamertag o ID antes de agregar la plataforma.');
       return;
     }
 
     const existe = this.plataformas().some((p) => p.nombre === nombre);
     if (existe) {
       this.plataformas.update((lista) =>
-        lista.map((p) => (p.nombre === nombre ? { nombre, gamertag } : p))
+        lista.map((p) => (p.nombre === nombre ? { nombre, gamertag } : p)),
       );
       this.notificacion.info(
-        `Se actualizó tu gamertag en ${this.juegosDemo.etiquetaPlataforma(nombre)}.`
+        `Se actualizó tu gamertag en ${this.etiquetaPlataforma(nombre)}. Guarda para aplicar.`,
       );
     } else {
       this.plataformas.update((lista) => [...lista, { nombre, gamertag }]);
       this.notificacion.exito(
-        `Plataforma ${this.juegosDemo.etiquetaPlataforma(nombre)} vinculada.`
+        `Plataforma ${this.etiquetaPlataforma(nombre)} vinculada. Guarda para aplicar.`,
       );
     }
 
@@ -237,165 +318,214 @@ export class PerfilForm {
 
   eliminarPlataforma(plat: PlataformaUsuario): void {
     this.confirmar.pedir(
-      `¿Deseas desvincular tu cuenta de ${this.juegosDemo.etiquetaPlataforma(plat.nombre)} (${plat.gamertag}) de tu perfil?`,
+      `¿Deseas desvincular tu cuenta de ${this.etiquetaPlataforma(plat.nombre)} (${plat.gamertag}) de tu perfil?`,
       () => {
-        this.plataformas.update((lista) =>
-          lista.filter((item) => item.nombre !== plat.nombre)
-        );
+        this.plataformas.update((lista) => lista.filter((item) => item.nombre !== plat.nombre));
         this.notificacion.info(
-          `Plataforma ${this.juegosDemo.etiquetaPlataforma(plat.nombre)} eliminada.`
+          `Plataforma ${this.etiquetaPlataforma(plat.nombre)} quitada. Guarda para aplicar.`,
         );
       },
-      'Desvincular plataforma'
+      'Desvincular plataforma',
     );
   }
 
   agregarJuegoARotacion(): void {
-    const id = this.juegoParaAgregar();
-    const juego = this.juegosDemo.obtenerJuegoPorId(id);
-    if (!juego) {
+    const id = this.juegoParaAgregar() || this.juegosNoActivos()[0]?._id;
+    if (!id || this.procesandoJuego()) {
       return;
     }
 
-    this.juegosDemo.activarJuego(juego._id, true);
-    this.notificacion.exito(
-      `"${juego.titulo}" fue agregado a tus juegos activos.`
-    );
-
-    const siguiente = this.juegosNoActivos()[0];
-    if (siguiente) {
-      this.juegoParaAgregar.set(siguiente._id);
-    }
+    const titulo = this.tituloJuego(id);
+    this.procesandoJuego.set(true);
+    this.usuarioApi.agregarJuegoActivo(id, true).subscribe({
+      next: () => {
+        this.procesandoJuego.set(false);
+        this.notificacion.exito(`"${titulo}" fue agregado a tus juegos activos.`);
+        const siguiente = this.juegosNoActivos()[0];
+        this.juegoParaAgregar.set(siguiente?._id ?? '');
+      },
+      error: () => this.procesandoJuego.set(false),
+    });
   }
 
   quitarJuegoActivo(juegoId: string): void {
+    if (this.procesandoJuego()) return;
     const titulo = this.tituloJuego(juegoId);
     this.confirmar.pedir(
-      `¿Deseas quitar "${titulo}" de tus juegos activos?`,
+      `¿Deseas quitar "${titulo}" completamente de tu rotación activa?`,
       () => {
-        this.juegosDemo.quitarJuegoActivo(juegoId);
-        this.notificacion.info(`"${titulo}" se quitó de tus juegos activos.`);
+        this.procesandoJuego.set(true);
+        // El back mueve el juego a pasados al borrar de activos; encadenamos quitarJuegoPasado
+        // para que "Quitar" lo elimine de ambas listas, mientras "Jugado antes" lo conserva en historial.
+        this.usuarioApi
+          .quitarJuegoActivo(juegoId)
+          .pipe(switchMap(() => this.usuarioApi.quitarJuegoPasado(juegoId)))
+          .subscribe({
+            next: () => {
+              this.procesandoJuego.set(false);
+              this.notificacion.info(`"${titulo}" se quitó de tus juegos activos.`);
+            },
+            error: () => this.procesandoJuego.set(false),
+          });
       },
-      'Quitar juego activo'
+      'Quitar juego activo',
     );
   }
 
   moverJuegoAHistorial(juegoId: string): void {
+    if (this.procesandoJuego()) return;
     const titulo = this.tituloJuego(juegoId);
     this.confirmar.pedir(
       `¿Quieres mover "${titulo}" a tu historial de juegos pasados?`,
       () => {
-        this.juegosDemo.marcarComoJugadoAntes(juegoId);
-        this.notificacion.exito(
-          `"${titulo}" se movió a tus juegos jugados anteriormente.`
-        );
+        this.procesandoJuego.set(true);
+        this.usuarioApi.quitarJuegoActivo(juegoId).subscribe({
+          next: () => {
+            this.procesandoJuego.set(false);
+            this.notificacion.exito(`"${titulo}" se movió a tus juegos jugados anteriormente.`);
+          },
+          error: () => this.procesandoJuego.set(false),
+        });
       },
-      'Mover a juegos pasados'
+      'Mover a juegos pasados',
     );
   }
 
   reactivarJuegoPasado(juegoId: string): void {
+    if (this.procesandoJuego()) return;
     const titulo = this.tituloJuego(juegoId);
-    this.juegosDemo.activarJuego(juegoId, true);
-    this.notificacion.exito(`¡Volviste a activar "${titulo}" en tu rotación!`);
+    this.procesandoJuego.set(true);
+    this.usuarioApi.agregarJuegoActivo(juegoId, true).subscribe({
+      next: () => {
+        this.procesandoJuego.set(false);
+        this.notificacion.exito(`¡Volviste a activar "${titulo}" en tu rotación!`);
+      },
+      error: () => this.procesandoJuego.set(false),
+    });
   }
 
   quitarJuegoPasado(juegoId: string): void {
+    if (this.procesandoJuego()) return;
     const titulo = this.tituloJuego(juegoId);
     this.confirmar.pedir(
       `¿Deseas eliminar "${titulo}" de tu historial de juegos pasados?`,
       () => {
-        this.juegosDemo.quitarDeJugadosAntes(juegoId);
-        this.notificacion.info(`Se eliminó "${titulo}" de tu historial.`);
+        this.procesandoJuego.set(true);
+        this.usuarioApi.quitarJuegoPasado(juegoId).subscribe({
+          next: () => {
+            this.procesandoJuego.set(false);
+            this.notificacion.info(`Se eliminó "${titulo}" de tu historial.`);
+          },
+          error: () => this.procesandoJuego.set(false),
+        });
       },
-      'Eliminar del historial'
+      'Eliminar del historial',
     );
   }
 
   alternarBuscaEquipoEnPerfil(juegoId: string): void {
+    if (this.procesandoJuego()) return;
     const titulo = this.tituloJuego(juegoId);
-    const buscando = this.juegosDemo.alternarBuscaEquipo(juegoId);
-    if (buscando) {
-      this.notificacion.exito(`Buscando squad activado para ${titulo}.`);
-    } else {
-      this.notificacion.info(`Buscando squad pausado para ${titulo}.`);
-    }
+    const nuevoEstado = !this.usuarioApi.estaBuscandoEquipo(juegoId);
+
+    this.procesandoJuego.set(true);
+    this.usuarioApi.agregarJuegoActivo(juegoId, nuevoEstado).subscribe({
+      next: () => {
+        this.procesandoJuego.set(false);
+        if (nuevoEstado) {
+          this.notificacion.exito(`Buscando squad activado para ${titulo}.`);
+        } else {
+          this.notificacion.info(`Buscando squad pausado para ${titulo}.`);
+        }
+      },
+      error: () => this.procesandoJuego.set(false),
+    });
   }
 
   restablecerFormulario(): void {
+    const base = this.perfilBase();
+    if (!base) return;
+
     this.confirmar.pedir(
-      '¿Deseas descartar los cambios no guardados y restaurar los valores predeterminados de tu perfil?',
+      '¿Deseas descartar los cambios no guardados y restaurar los últimos datos guardados en el servidor?',
       () => {
-        this.formulario.reset({
-          nombre: this.baseUsuario.nombre,
-          correo: this.baseUsuario.correo,
-          edad: this.baseUsuario.edad ?? 22,
-          sexo: (this.baseUsuario.sexo ?? 'masculino') as Sexo,
-          zona_horaria: this.baseUsuario.zona_horaria ?? 'America/Mexico_City',
-        });
-        this.disponibilidad.set([
-          ...(this.baseUsuario.disponibilidad ?? ['lunes', 'miércoles', 'viernes']),
-        ]);
-        this.horarioJuego.set([...(this.baseUsuario.horario_juego ?? ['noche'])]);
-        this.idiomas.set([...(this.baseUsuario.idiomas ?? ['español', 'inglés'])]);
-        this.modosJuego.set([
-          ...(this.baseUsuario.modo_juego ?? ['competitivo', 'cooperativo']),
-        ]);
-        this.plataformas.set([
-          ...(this.baseUsuario.plataformas ?? [
-            { nombre: 'pc', gamertag: 'OsscarVlc' },
-            { nombre: 'playstation', gamertag: 'Oscar_PS' },
-          ]),
-        ]);
-        this.juegosDemo.restaurarRotacionInicial();
-        this.notificacion.info('Se restauraron los datos originales del perfil.');
+        this.aplicarUsuarioEnFormulario(base);
+        this.notificacion.info('Se restauraron los datos guardados de tu perfil.');
       },
-      'Restablecer perfil'
+      'Restablecer perfil',
     );
   }
 
-  desactivarCuenta(): void {
-    this.confirmar.pedir(
-      '¿Estás seguro de que deseas desactivar tu cuenta? Tu perfil se ocultará del matchmaking hasta que vuelvas a iniciar sesión.',
-      () => {
-        this.notificacion.advertencia(
-          'Solicitud de desactivación confirmada (modo demostración: tu cuenta sigue visible para pruebas).'
-        );
-      },
-      'Desactivar cuenta'
+  async desactivarCuenta(): Promise<void> {
+    if (this.desactivando()) return;
+
+    const confirmado = await this.confirmar.pedirAsync(
+      '¿Estás seguro de que deseas eliminar/desactivar tu cuenta? Se cerrará tu sesión y dejarás de aparecer en Play N Seek.',
+      'Eliminar cuenta',
     );
+    if (!confirmado) return;
+
+    this.desactivando.set(true);
+    this.usuarioApi.eliminarCuenta().subscribe({
+      next: () => {
+        this.desactivando.set(false);
+        this.auth.cerrarSesion();
+        this.notificacion.advertencia('Tu cuenta fue desactivada correctamente.');
+        this.router.navigate(['/']);
+      },
+      error: () => this.desactivando.set(false),
+    });
   }
 
   guardarPerfil(): void {
+    if (this.guardando()) return;
+
     if (this.formulario.invalid) {
       this.formulario.markAllAsTouched();
-      this.notificacion.error(
-        'Por favor revisa los campos obligatorios (nombre, correo y edad válida).'
-      );
+      this.notificacion.error('Por favor revisa los campos obligatorios (nombre, correo y edad).');
       return;
     }
 
-    const datos = this.formulario.getRawValue();
+    const valores = this.formulario.getRawValue();
+    const dto: ActualizarPerfilDto = {
+      nombre: valores.nombre.trim(),
+      correo: valores.correo.trim(),
+      horario_juego: [...this.horarioJuego()],
+      disponibilidad: [...this.disponibilidad()],
+      idiomas: [...this.idiomas()],
+      modo_juego: [...this.modosJuego()],
+      plataformas: [...this.plataformas()],
+    };
 
-    if (this.auth.usuarioActual) {
-      this.auth.usuarioActual.nombre = datos.nombre.trim();
-      this.auth.usuarioActual.correo = datos.correo.trim();
-      this.auth.usuarioActual.edad = datos.edad;
-      this.auth.usuarioActual.sexo = datos.sexo;
-      this.auth.usuarioActual.zona_horaria = datos.zona_horaria;
-      this.auth.usuarioActual.disponibilidad = [...this.disponibilidad()];
-      this.auth.usuarioActual.horario_juego = [...this.horarioJuego()];
-      this.auth.usuarioActual.idiomas = [...this.idiomas()];
-      this.auth.usuarioActual.modo_juego = [...this.modosJuego()];
-      this.auth.usuarioActual.plataformas = [...this.plataformas()];
+    if (valores.edad !== null && !Number.isNaN(valores.edad)) {
+      dto.edad = Number(valores.edad);
+    }
+    if (valores.sexo) {
+      dto.sexo = valores.sexo;
+    }
+    if (valores.zona_horaria) {
+      dto.zona_horaria = valores.zona_horaria;
+    }
+    if (this.fotoEliminada() && !this.archivoFoto()) {
+      dto.foto_perfil = '';
     }
 
-    this.notificacion.exito('¡Tu perfil de jugador se actualizó correctamente!');
+    this.guardando.set(true);
+    this.usuarioApi.actualizarPerfil(dto, this.archivoFoto()).subscribe({
+      next: (actualizado) => {
+        this.perfilBase.set(actualizado);
+        this.aplicarUsuarioEnFormulario(actualizado);
+        this.guardando.set(false);
+        this.notificacion.exito('¡Tu perfil de jugador se actualizó correctamente!');
+      },
+      error: () => this.guardando.set(false),
+    });
   }
 
   tituloJuego(juegoId: string): string {
     return (
-      this.juegosDemo.obtenerJuegoPorId(juegoId)?.titulo ?? 'Juego del catálogo'
+      this.catalogoJuegos().find((j) => j._id === juegoId)?.titulo ??
+      `Juego (${juegoId.slice(-6)})`
     );
   }
 }
