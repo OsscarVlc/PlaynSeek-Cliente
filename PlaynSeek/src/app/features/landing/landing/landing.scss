@@ -219,7 +219,7 @@ h1 {
     transform: translateY(-4px);
   }
 
-  h5 {
+  h3 {
     margin: 1.25rem 0 0.5rem;
   }
 }
@@ -374,7 +374,7 @@ h1 {
   // Mensajes propios
   &.propia {
     align-self: flex-end;
-    background-color: var(--pns-color-acento-fuerte);
+    background-color: #6450c8;
     border-radius: 14px 14px 4px 14px;
   }
 }
@@ -441,6 +441,11 @@ h1 {
   gap: 1.25rem;
 }
 
+// Reserva el alto de las tarjetas mientras llegan para que la pagina no brinque
+.marcador-juegos {
+  min-height: 340px;
+}
+
 
 // ================= COMUNIDADES =================
 // Tres columnas iguales, una por comunidad
@@ -462,7 +467,7 @@ h1 {
     transform: translateY(-4px);
   }
 
-  h5 {
+  h3 {
     margin-bottom: 0.25rem;
   }
 }

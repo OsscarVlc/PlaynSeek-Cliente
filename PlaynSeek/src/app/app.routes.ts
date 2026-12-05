@@ -9,27 +9,16 @@ import { Routes } from '@angular/router';
 import { PublicLayout } from '@core/layout/public-layout/public-layout';
 import { PortalLayout } from '@core/layout/portal-layout/portal-layout';
 
-// Pantallas que no tienen archivo de rutas propio
+// La landing es la primera pantalla, por eso es la unica que va en el bundle inicial
 import { Landing } from './features/landing/landing/landing';
-import { Dashboard } from './features/dashboard/dashboard/dashboard';
-import { Forbidden } from './features/errors/forbidden/forbidden';
-import { NotFound } from './features/errors/not-found/not-found';
 
 //Guards
 import { authGuard } from '@core/guards/auth-guard';
 import { roleGuard } from '@core/guards/role-guard';
-
-// Arreglos de rutas de cada seccion de features
-import { AUTH_ROUTES } from './features/auth/auth.routes';
-import { PERFIL_ROUTES } from './features/perfil/perfil.routes';
-import { JUEGOS_ROUTES } from './features/juegos/juegos.routes';
-import { GRUPOS_ROUTES } from './features/grupos/grupos.routes';
-import { MATCH_ROUTES } from './features/match/match.routes';
-import { CHAT_ROUTES } from './features/chat/chat.routes';
-import { ADMIN_ROUTES } from './features/admin/admin.routes';
-import { MODERACION_ROUTES } from './features/moderacion/moderacion.routes';
 import { guestGuard } from '@core/guards/guest-guard';
 
+// loadChildren y loadComponent hacen lazy loading: cada seccion se descarga
+// en su propio chunk solo cuando el usuario entra a ella
 export const routes: Routes = [
   // ZONA PÚBLICA = se ve sin iniciar sesión
   // PublicLayout es el marco, y sus children son lo que se pinta dentro.
@@ -39,9 +28,13 @@ export const routes: Routes = [
     children: [
       { path: '', component: Landing, pathMatch: 'full' },
 
-      // Esta ruta no tiene componente, solo agrupa 
+      // Esta ruta no tiene componente, solo agrupa
       // las rutas de auth (login, registro...) quedan colgadas del mismo layout público
-      { path: '',canActivate:[guestGuard] ,children: AUTH_ROUTES },
+      {
+        path: '',
+        canActivate: [guestGuard],
+        loadChildren: () => import('./features/auth/auth.routes').then((m) => m.AUTH_ROUTES),
+      },
     ],
   },
 
@@ -53,29 +46,34 @@ export const routes: Routes = [
     component: PortalLayout,
     canActivate: [authGuard],
     children: [
-      { path: 'dashboard', component: Dashboard },
+      {
+        path: 'dashboard',
+        loadComponent: () => import('./features/dashboard/dashboard/dashboard').then((m) => m.Dashboard),
+      },
       // Cada sección monta su arreglo de rutas bajo un prefijo
       // Por eso dentro de grupos.routes.ts el path '' equivale a /grupos
-      { path: 'perfil', children: PERFIL_ROUTES },
-      { path: 'juegos', children: JUEGOS_ROUTES },
-      { path: 'grupos', children: GRUPOS_ROUTES },
-      { path: 'match', children: MATCH_ROUTES },
-      { path: 'chat', children: CHAT_ROUTES },
-      { path: 'admin', 
-        children: ADMIN_ROUTES,
+      { path: 'perfil', loadChildren: () => import('./features/perfil/perfil.routes').then((m) => m.PERFIL_ROUTES) },
+      { path: 'juegos', loadChildren: () => import('./features/juegos/juegos.routes').then((m) => m.JUEGOS_ROUTES) },
+      { path: 'grupos', loadChildren: () => import('./features/grupos/grupos.routes').then((m) => m.GRUPOS_ROUTES) },
+      { path: 'match', loadChildren: () => import('./features/match/match.routes').then((m) => m.MATCH_ROUTES) },
+      { path: 'chat', loadChildren: () => import('./features/chat/chat.routes').then((m) => m.CHAT_ROUTES) },
+      {
+        path: 'admin',
         canActivate: [roleGuard],
-        data: {roles: ['administrador']} 
+        data: { roles: ['administrador'] },
+        loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
       },
-      { path: 'moderacion', 
-        children: MODERACION_ROUTES,
+      {
+        path: 'moderacion',
         canActivate: [roleGuard],
-        data: { roles : ['administrador', 'moderador']} 
+        data: { roles: ['administrador', 'moderador'] },
+        loadChildren: () => import('./features/moderacion/moderacion.routes').then((m) => m.MODERACION_ROUTES),
       },
     ],
   },
 
 
   // PANTALLAS DE ERROR
-  { path: '403', component: Forbidden },
-  { path: '**', component: NotFound },
+  { path: '403', loadComponent: () => import('./features/errors/forbidden/forbidden').then((m) => m.Forbidden) },
+  { path: '**', loadComponent: () => import('./features/errors/not-found/not-found').then((m) => m.NotFound) },
 ];
