@@ -5,42 +5,85 @@
       Volver al catálogo de juegos
     </a>
 
-    <a routerLink="/perfil" class="enlace-perfil">
-      <i class="bi bi-person-gear" aria-hidden="true"></i>
-      Gestionar mi rotación en Mi Perfil
-    </a>
+    <div class="d-flex flex-wrap gap-2">
+      <a
+        *appHasRole="['administrador']"
+        routerLink="/juegos/gestion"
+        class="enlace-perfil"
+      >
+        <i class="bi bi-gear" aria-hidden="true"></i>
+        Gestionar catálogo
+      </a>
+
+      <a routerLink="/perfil" class="enlace-perfil">
+        <i class="bi bi-person-gear" aria-hidden="true"></i>
+        Gestionar mi rotación en Mi Perfil
+      </a>
+    </div>
   </div>
 
-  @if (juego(); as item) {
-    @let datos = meta();
+  @if (cargando()) {
+    <div class="no-encontrado pns-tarjeta" role="status">
+      <div class="spinner-border" aria-hidden="true"></div>
+      <p class="mt-2 mb-0">Cargando ficha del juego...</p>
+    </div>
+  } @else if (error()) {
+    <div class="no-encontrado pns-tarjeta" role="alert">
+      <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+      <h2>No pudimos cargar este juego</h2>
+      <p>Ocurrió un error al consultar el servidor.</p>
+      <button type="button" class="btn btn-pns" (click)="cargarJuego()">
+        Reintentar
+      </button>
+    </div>
+  } @else if (noEncontrado() || !juego()) {
+    <div class="no-encontrado pns-tarjeta">
+      <i class="bi bi-exclamation-octagon" aria-hidden="true"></i>
+      <h2>No encontramos ese juego en el catálogo</h2>
+      <p>
+        Es posible que el identificador no exista o haya sido desactivado.
+      </p>
+      <a routerLink="/juegos" class="btn btn-pns">Volver al catálogo</a>
+    </div>
+  } @else if (juego(); as item) {
     <article class="hero-juego pns-tarjeta">
       <div class="hero-contenido">
         <div class="portada-columna">
-          <div class="portada-respaldo">
-            <i class="bi bi-controller" aria-hidden="true"></i>
-            <span>{{ item.titulo }}</span>
-          </div>
+          @if (item.imagen) {
+            <img
+              [src]="item.imagen"
+              [alt]="'Portada de ' + item.titulo"
+              class="portada-ficha"
+              fetchpriority="high"
+            />
+          } @else {
+            <div class="portada-respaldo">
+              <i class="bi bi-controller" aria-hidden="true"></i>
+              <span>{{ item.titulo }}</span>
+            </div>
+          }
         </div>
 
         <div class="info-columna">
           <div class="insignias-superiores">
             <span class="insignia-rawg">
-              <i class="bi bi-star-fill" aria-hidden="true"></i>
-              <strong>{{ datos.rating }} / 5</strong> RAWG
+              <i class="bi bi-database-fill" aria-hidden="true"></i>
+              Catálogo oficial
             </span>
             <span class="insignia-id">ID RAWG #{{ item.id_api }}</span>
-            <span class="insignia-online">
-              <span class="punto-verde" aria-hidden="true"></span>
-              {{ datos.enLinea }} en línea · {{ datos.buscandoSquad }} buscando
-              squad
-            </span>
+            @if (usuarioApi.estaJugandoActualmente(item._id)) {
+              <span class="insignia-online">
+                <span class="punto-verde" aria-hidden="true"></span>
+                En tu rotación activa
+              </span>
+            }
           </div>
 
           <h1 id="titulo-juego-detalle">{{ item.titulo }}</h1>
           <p class="estudio-linea">
-            Desarrollado por <strong>{{ datos.desarrollador }}</strong> ·
-            Publicado por {{ datos.distribuidor }} · Lanzamiento
-            {{ datos.lanzamiento }}
+            Sincronizado con RAWG · Disponible en
+            {{ item.plataformas.length }}
+            {{ item.plataformas.length === 1 ? 'plataforma' : 'plataformas' }}
           </p>
 
           <div class="etiquetas-fila">
@@ -50,16 +93,37 @@
             @for (plat of item.plataformas; track plat) {
               <span class="badge" [appPlatformBadge]="plat">
                 <i
-                  [class]="'bi ' + juegosDemo.iconoPlataforma(plat) + ' me-1'"
+                  [class]="'bi ' + iconoPlataforma(plat) + ' me-1'"
                   aria-hidden="true"
                 ></i>
-                {{ juegosDemo.etiquetaPlataforma(plat) }}
+                {{ etiquetaPlataforma(plat) }}
               </span>
             }
           </div>
 
-          <p class="descripcion-juego">{{ datos.descripcion }}</p>
+          <p class="descripcion-juego">
+            Agrega <strong>{{ item.titulo }}</strong> a tu rotación activa y marca
+            «Buscando squad» para recibir recomendaciones de jugadores compatibles en
+            horario y plataforma.
+          </p>
+
+          <div *appHasRole="['administrador']" class="d-flex flex-wrap gap-2 mt-3">
+            <a routerLink="/juegos/gestion" class="enlace-perfil">
+              <i class="bi bi-pencil" aria-hidden="true"></i>
+              Editar en gestión
+            </a>
+            <button
+              type="button"
+              class="boton-quitar w-auto px-3"
+              [disabled]="procesando()"
+              (click)="eliminarJuegoAdmin(item)"
+            >
+              <i class="bi bi-trash3" aria-hidden="true"></i>
+              Eliminar del catálogo
+            </button>
+          </div>
         </div>
+
         <div class="estado-columna">
           <div class="caja-estado">
             <p class="estado-eyebrow">TU ESTADO EN ESTE JUEGO</p>
@@ -73,12 +137,10 @@
                 type="button"
                 class="interruptor"
                 role="switch"
-                [class.encendido]="
-                  juegosDemo.estaJugandoActualmente(item._id)
-                "
-                [attr.aria-checked]="
-                  juegosDemo.estaJugandoActualmente(item._id)
-                "
+                aria-label="Alternar jugando actualmente"
+                [disabled]="procesando()"
+                [class.encendido]="usuarioApi.estaJugandoActualmente(item._id)"
+                [attr.aria-checked]="usuarioApi.estaJugandoActualmente(item._id)"
                 (click)="alternarJugando(item)"
               >
                 <span class="interruptor-circulo"></span>
@@ -88,7 +150,8 @@
             <label class="check-squad">
               <input
                 type="checkbox"
-                [checked]="juegosDemo.estaBuscandoEquipo(item._id)"
+                [disabled]="procesando()"
+                [checked]="usuarioApi.estaBuscandoEquipo(item._id)"
                 (change)="alternarBuscaSquad(item)"
               />
               <span>Buscando squad activamente</span>
@@ -98,21 +161,23 @@
               <button
                 type="button"
                 class="boton-accion-secundario"
-                [class.activo]="juegosDemo.fueJugadoAntes(item._id)"
+                [disabled]="procesando()"
+                [class.activo]="usuarioApi.fueJugadoAntes(item._id)"
                 (click)="moverAJugadosAntes(item)"
               >
                 <i class="bi bi-clock-history" aria-hidden="true"></i>
                 {{
-                  juegosDemo.fueJugadoAntes(item._id)
+                  usuarioApi.fueJugadoAntes(item._id)
                     ? 'Guardado en jugados antes'
                     : 'Marcar como jugado antes'
                 }}
               </button>
 
-              @if (juegosDemo.estaJugandoActualmente(item._id)) {
+              @if (usuarioApi.estaJugandoActualmente(item._id)) {
                 <button
                   type="button"
                   class="boton-quitar"
+                  [disabled]="procesando()"
                   (click)="alternarJugando(item)"
                 >
                   <i class="bi bi-trash3" aria-hidden="true"></i>
@@ -122,9 +187,8 @@
             </div>
 
             <small class="nota-estado">
-              @if (juegosDemo.estaBuscandoEquipo(item._id)) {
-                Tu perfil aparece destacado para otros jugadores de
-                {{ item.titulo }}.
+              @if (usuarioApi.estaBuscandoEquipo(item._id)) {
+                Tu perfil aparece destacado para otros jugadores de {{ item.titulo }}.
               } @else {
                 Activa «Buscando squad» para recibir invitaciones de equipo.
               }
@@ -133,69 +197,22 @@
         </div>
       </div>
     </article>
+
     <div class="columnas-detalle">
-      <section class="panel pns-tarjeta" aria-labelledby="titulo-jugadores">
+      <section class="panel pns-tarjeta" aria-labelledby="titulo-match">
         <div class="panel-cabecera">
           <div>
-            <h2 id="titulo-jugadores">Jugadores buscando squad</h2>
+            <h2 id="titulo-match">Encuentra squad compatible</h2>
             <p class="subtitulo-panel">
-              Conecta con jugadores compatibles en horario y plataforma.
+              El motor de recomendaciones empareja tus juegos activos, idiomas y plataformas.
             </p>
           </div>
-
-          <label class="filtro-mic">
-            <input
-              #micCheck
-              type="checkbox"
-              [checked]="soloConMicrofono()"
-              (change)="soloConMicrofono.set(micCheck.checked)"
-            />
-            <span>Solo con micrófono</span>
-          </label>
         </div>
 
-        <div class="lista-jugadores">
-          @for (jugador of jugadoresSquad(); track jugador.id) {
-            <div class="jugador-fila">
-              <div class="jugador-avatar">{{ jugador.iniciales }}</div>
-
-              <div class="jugador-datos">
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                  <strong>{{ jugador.nombre }}</strong>
-                  <span class="badge" [appPlatformBadge]="jugador.plataforma">
-                    {{ jugador.plataformaEtiqueta }}
-                  </span>
-                  <span class="insignia-match">
-                    {{ jugador.compatibilidad }}% compatible
-                  </span>
-                </div>
-                <p class="jugador-meta mb-0">
-                  {{ jugador.actividad }}
-                  @if (jugador.microfono) {
-                    · <i class="bi bi-mic-fill text-success"></i> Micrófono activo
-                  }
-                </p>
-              </div>
-
-              <div class="jugador-acciones">
-                <button
-                  type="button"
-                  class="boton-conectar"
-                  [class.conectado]="jugador.conectado"
-                  (click)="conectarJugador(item, jugador)"
-                >
-                  <i
-                    class="bi"
-                    [class.bi-person-plus-fill]="!jugador.conectado"
-                    [class.bi-check2]="jugador.conectado"
-                    aria-hidden="true"
-                  ></i>
-                  {{ jugador.conectado ? 'Solicitud enviada' : 'Conectar' }}
-                </button>
-              </div>
-            </div>
-          }
-        </div>
+        <p class="mb-3">
+          Mantén <strong>{{ item.titulo }}</strong> en tus juegos activos para aparecer en el
+          buscador de compañeros y enviar solicitudes de match.
+        </p>
 
         <footer class="panel-pie">
           <span>
@@ -207,6 +224,7 @@
           </a>
         </footer>
       </section>
+
       <section class="panel pns-tarjeta" aria-labelledby="titulo-comunidades">
         <div class="panel-cabecera">
           <div>
@@ -221,45 +239,42 @@
         </div>
 
         <div class="lista-grupos">
-          @for (grupo of gruposRelacionados(); track grupo.id) {
+          @for (grupo of gruposRelacionados(); track grupo._id) {
             <article class="grupo-item">
               <div class="grupo-simbolo">{{ grupo.nombre.charAt(0) }}</div>
               <div class="grupo-texto">
                 <div class="d-flex align-items-center gap-2">
                   <strong>{{ grupo.nombre }}</strong>
-                  <span class="chip-genero">{{ grupo.juego }}</span>
                 </div>
-                <p class="mb-1">{{ grupo.descripcion }}</p>
-                <small>{{ grupo.integrantes.length }} integrantes activos</small>
+                <p class="mb-1">{{ grupo.descripcion || 'Sin descripción' }}</p>
+                <small>{{ grupo.integrantes?.length ?? 0 }} integrantes activos</small>
               </div>
-              <a [routerLink]="['/grupos', grupo.id]" class="boton-ver-grupo">
+              <a [routerLink]="['/grupos', grupo._id]" class="boton-ver-grupo">
                 Ver ↗
               </a>
             </article>
+          } @empty {
+            <p class="text-secondary small mb-0">
+              Aún no hay comunidades registradas. ¡Crea la primera!
+            </p>
           }
         </div>
       </section>
     </div>
-    <section class="seccion-similares" aria-labelledby="titulo-similares">
-      <div class="similares-cabecera">
-        <h2 id="titulo-similares">Otros juegos que podrían interesarte</h2>
-        <a routerLink="/juegos" class="enlace-acento">Ver catálogo completo →</a>
-      </div>
 
-      <div class="cuadricula-similares">
-        @for (similar of juegosSimilares(); track similar._id) {
-          <app-game-card [juego]="similar"></app-game-card>
-        }
-      </div>
-    </section>
-  } @else {
-    <div class="no-encontrado pns-tarjeta">
-      <i class="bi bi-exclamation-octagon" aria-hidden="true"></i>
-      <h2>No encontramos ese juego en el catálogo</h2>
-      <p>
-        Es posible que el identificador no exista o haya sido desactivado.
-      </p>
-      <a routerLink="/juegos" class="btn btn-pns">Volver al catálogo</a>
-    </div>
+    @if (juegosSimilares().length > 0) {
+      <section class="seccion-similares" aria-labelledby="titulo-similares">
+        <div class="similares-cabecera">
+          <h2 id="titulo-similares">Otros juegos que podrían interesarte</h2>
+          <a routerLink="/juegos" class="enlace-acento">Ver catálogo completo →</a>
+        </div>
+
+        <div class="cuadricula-similares">
+          @for (similar of juegosSimilares(); track similar._id) {
+            <app-game-card [juego]="similar"></app-game-card>
+          }
+        </div>
+      </section>
+    }
   }
 </section>

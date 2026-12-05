@@ -1,30 +1,41 @@
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+  inject,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { UsuarioApi } from '@core/services/usuario-api';
 import { Juego } from '@shared/models/juego';
-import { RatingBadge } from '../../directives/rating-badge';
-import {
-  JuegosDemoService,
-  JugadorSquad,
-  MetadatosJuego,
-} from '../../services/juegos-demo';
+import { etiquetaPlataforma, iconoPlataforma } from '@shared/utils/plataformas';
 
 @Component({
   selector: 'app-juego-preview',
-  imports: [RouterLink, RatingBadge],
+  imports: [RouterLink],
   templateUrl: './juego-preview.html',
   styleUrl: './juego-preview.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class JuegoPreview {
-  juegosDemo = inject(JuegosDemoService);
+  readonly usuarioApi = inject(UsuarioApi);
+  readonly etiquetaPlataforma = etiquetaPlataforma;
+  readonly iconoPlataforma = iconoPlataforma;
 
   @Input({ required: true }) juego!: Juego;
-  @Input({ required: true }) meta!: MetadatosJuego;
-  @Input({ required: true }) jugadores: JugadorSquad[] = [];
+  @Input() procesando = false;
 
   @Output() cerrar = new EventEmitter<void>();
   @Output() alternarJugando = new EventEmitter<Juego>();
   @Output() alternarSquad = new EventEmitter<Juego>();
   @Output() marcarJugadoAntes = new EventEmitter<Juego>();
-  @Output() conectar = new EventEmitter<JugadorSquad>();
+
+  plataformasTexto(): string {
+    if (this.juego.plataformas.length === 0) {
+      return 'Sin plataformas registradas';
+    }
+    return this.juego.plataformas.map((p) => this.etiquetaPlataforma(p)).join(' · ');
+  }
 }
