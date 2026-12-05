@@ -116,7 +116,7 @@ npm test
 npm run test:coverage
 ```
 
-Resultado actual: **11 archivos, 55 pruebas** pasan. La cobertura de líneas en `src/app/core` es de **74.7%** (requisito: 60%).
+Resultado actual: **13 archivos, 66 pruebas** pasan. La cobertura de líneas en `src/app/core` es de **67.7%** (requisito: 60%).
 
 | Archivo | Tipo | Qué cubre | Autor |
 | --- | --- | --- | --- |
@@ -126,6 +126,8 @@ Resultado actual: **11 archivos, 55 pruebas** pasan. La cobertura de líneas en 
 | `core/services/reporte-api.spec.ts` | Unitaria | Listar con filtros, contar, crear y cambiar estado de reportes | Oscar |
 | `shared/validators/no-solo-espacios.spec.ts` | Unitaria | Validador personalizado de formularios | Oscar |
 | `core/services/grupo-api.spec.ts` | Unitaria | Listar, crear, eliminar y subir portada con progreso | Sergio |
+| `core/services/juego-api.spec.ts` | Unitaria | Listar catálogo paginado, obtener detalle, buscar e importar desde RAWG, editar y eliminar juegos | Andrés |
+| `core/services/usuario-api.spec.ts` | Unitaria | Cargar y actualizar perfil (JSON y `FormData` con foto), gestionar juegos activos/pasados y eliminar cuenta | Andrés |
 | `features/grupos/grupo-form/grupo-form.spec.ts` | Componente | Errores por campo, `aria-invalid`, botón deshabilitado al guardar y para quien no es líder | Oscar |
 | `features/grupos/grupos-lista/grupos-lista.spec.ts` | Componente | Estados de carga, error con reintento, vacío y con datos | Oscar |
 | `shared/directives/has-role.spec.ts` | Componente | La directiva `*appHasRole` muestra u oculta según el rol | Sergio |
@@ -145,12 +147,13 @@ npm run e2e
 
 El proyecto `setup` (`e2e/auth.setup.ts`) inicia sesión por la API con cada rol y guarda el token en `e2e/.auth/`, así las demás pruebas entran ya con sesión. Las pruebas que crean datos usan nombres únicos (`nombreUnico()` con timestamp) y los borran al terminar.
 
-Resultado actual: **14 pruebas** pasan (3 de setup y 11 flujos).
+Resultado actual: **15 pruebas** pasan (3 de setup y 12 flujos).
 
 | Archivo | Flujo | Autor |
 | --- | --- | --- |
 | `e2e/sesion.spec.ts` | Ruta protegida que manda al login con `returnUrl` y login por UI; credenciales inválidas; token expirado; sesión que persiste al recargar y logout | Oscar |
 | `e2e/permisos.spec.ts` | El usuario no ve opciones de moderación ni admin; entrar por URL lo manda a `/403`; el API responde 403; el moderador entra a reportes pero no a admin | Oscar |
+| `e2e/crud-grupos.spec.ts` | Login por UI, crear grupo con nombre único, verlo en la lista, editarlo y eliminarlo con confirmación | Andrés |
 | `e2e/tiempo-real.spec.ts` | Dos sesiones en el chat de un grupo: el mensaje llega sin recargar y la vista no se desborda a 375 px | Sergio |
 | `e2e/smoke.spec.ts` | La landing carga sin sesión y el dashboard con sesión | Equipo |
 
@@ -244,7 +247,7 @@ Además subimos el budget `anyComponentStyle` a 10 kB, porque cuatro pantallas (
 ## Funcionalidad por entrega
 
 - **Entrega 3, autenticación:** registro con confirmación por correo, login, recuperar sesión al recargar, logout, roles (`usuario`, `moderador`, `administrador`), guards, interceptores y directiva `*appHasRole`
-- **Entrega 4, API, archivos y tiempo real:** CRUD de grupos conectado al back (lista con búsqueda y paginación, detalle, crear, editar, eliminar), publicaciones y comentarios, integrantes, solicitudes y matches, reportes para moderación, portada del grupo con drag and drop, vista previa, progreso, cancelación y descarga, chat de grupo y privado con Socket.IO e indicador de conexión
+- **Entrega 4, API, archivos y tiempo real:** CRUD de grupos conectado al back (lista con búsqueda y paginación, detalle, crear, editar, eliminar), catálogo/detalle/gestión RAWG de juegos y perfil de usuario (foto en Cloudinary, rotación de juegos y baja de cuenta), publicaciones y comentarios, integrantes, solicitudes y matches, reportes para moderación, portada del grupo con drag and drop, vista previa, progreso, cancelación y descarga, chat de grupo y privado con Socket.IO e indicador de conexión
 - **Entrega 5, pruebas y cierre:** pruebas unitarias, de componente y e2e, ESLint, CI, optimizaciones medidas y esta documentación
 
 ---
@@ -267,7 +270,8 @@ docs/lighthouse/           reportes antes y después
 
 ## Problemas conocidos
 
-- Algunas pantallas todavía usan datos de ejemplo en lugar del API: administración de usuarios, perfil, catálogo y detalle de juegos, y el dashboard
+- Algunas pantallas todavía usan datos de ejemplo en lugar del API: administración de usuarios y el dashboard
+- En `Proyecto-Servidor`, las rutas `GET /juegos` y `GET /juegos/:id` del router de vistas Handlebars (`pagesRouter`) actualmente se montan antes que `juegosRoutes`; para consultar el listado/detalle en JSON desde el cliente es necesario respetar `Accept: application/json` en `pages.Controller.ts` (los endpoints `GET /juegos/buscar`, `POST /juegos/crearJuego`, `PATCH /juegos/:id` y `DELETE /juegos/:id` ya responden JSON directamente)
 - `environment.ts` (producción) apunta a `http://localhost:3000` para poder medir Lighthouse en local; al desplegar hay que cambiarlo por la URL real de la API
 - El performance del login en Lighthouse queda justo en 80; varía uno o dos puntos entre corridas por la simulación de red móvil
 - Las pruebas e2e necesitan el back encendido y los usuarios de prueba en la base de datos, por eso no corren en el CI
