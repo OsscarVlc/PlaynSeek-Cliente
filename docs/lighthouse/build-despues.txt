@@ -1,0 +1,41 @@
+❯ Building...
+✔ Building...
+Initial chunk files | Names             |  Raw size | Estimated transfer size
+styles-EAYSFSQ7.css | styles            | 316.78 kB |                33.42 kB
+chunk-PW4LMADT.js   | -                 | 158.09 kB |                46.87 kB
+chunk-FMD4JOLL.js   | -                 | 101.81 kB |                26.23 kB
+scripts-TTWY4XDY.js | scripts           |  80.45 kB |                21.60 kB
+chunk-XLOJ25HB.js   | -                 |  44.57 kB |                12.75 kB
+main-3TK4JPDQ.js    | main              |  28.32 kB |                 7.59 kB
+chunk-G7U7LBFD.js   | -                 |  20.28 kB |                 5.74 kB
+chunk-XEO3BXD3.js   | -                 |   8.24 kB |                 2.33 kB
+chunk-ML2JJGAX.js   | -                 |   1.50 kB |               431 bytes
+chunk-RXSS5MJE.js   | -                 | 632 bytes |               632 bytes
+chunk-O6YHBDST.js   | -                 | 583 bytes |               583 bytes
+chunk-D3EOG4JL.js   | -                 | 509 bytes |               509 bytes
+chunk-PSM3NBTX.js   | -                 | 103 bytes |               103 bytes
+
+                    | Initial total     | 761.86 kB |               158.79 kB
+
+Lazy chunk files    | Names             |  Raw size | Estimated transfer size
+chunk-NXEPCF4A.js   | grupos-routes     |  87.19 kB |                18.70 kB
+chunk-2ULQVTID.js   | juegos-routes     |  53.34 kB |                11.25 kB
+chunk-CB2OQLZH.js   | auth-routes       |  49.29 kB |                 8.63 kB
+chunk-YXJUFVO7.js   | -                 |  47.24 kB |                 9.46 kB
+chunk-XBLZOXTQ.js   | match-routes      |  37.69 kB |                 6.97 kB
+chunk-6PYUF754.js   | perfil-routes     |  33.71 kB |                 8.37 kB
+chunk-AI3OE7SW.js   | chat-routes       |  14.24 kB |                 4.40 kB
+chunk-CHDJJODI.js   | moderacion-routes |  11.43 kB |                 3.36 kB
+chunk-V5EYZ72G.js   | dashboard         |   8.67 kB |                 2.63 kB
+chunk-B2LUTHAH.js   | admin-routes      |   8.22 kB |                 2.42 kB
+chunk-6DURO3IH.js   | -                 |   6.56 kB |                 2.36 kB
+chunk-TLVJ6EAY.js   | -                 |   2.80 kB |               740 bytes
+chunk-PEVMNRYR.js   | forbidden         |   2.36 kB |               973 bytes
+chunk-ZPWEMQ35.js   | not-found         |   2.34 kB |               972 bytes
+chunk-QN7MJGSO.js   | -                 |   1.61 kB |               795 bytes
+...and 6 more lazy chunks files. Use "--verbose" to show all the files.
+
+Application bundle generation complete. [4.942 seconds] - 2026-12-05T01:42:54.911Z
+
+Output location: C:\Users\minec\Desktop\Semestre 6 Otoño\Cliente\Proyecto\PlaynSeek-Cliente\PlaynSeek\dist\PlaynSeek
+
