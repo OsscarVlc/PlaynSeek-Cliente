@@ -116,7 +116,7 @@ npm test
 npm run test:coverage
 ```
 
-Resultado actual: **13 archivos, 66 pruebas** pasan. La cobertura de líneas en `src/app/core` es de **67.7%** (requisito: 60%).
+Resultado actual: **13 archivos, 66 pruebas** pasan. La cobertura de líneas en `src/app/core` es de **81.5%** (requisito: 60%).
 
 | Archivo | Tipo | Qué cubre | Autor |
 | --- | --- | --- | --- |
