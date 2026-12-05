@@ -18,14 +18,23 @@
   </div>
 
   <div class="preview-banner">
-    <div class="banner-respaldo">
-      <i class="bi bi-controller" aria-hidden="true"></i>
-    </div>
+    @if (juego.imagen) {
+      <img
+        [src]="juego.imagen"
+        [alt]="juego.titulo"
+        class="banner-img"
+        loading="lazy"
+        decoding="async"
+      />
+    } @else {
+      <div class="banner-respaldo">
+        <i class="bi bi-controller" aria-hidden="true"></i>
+      </div>
+    }
     <div class="banner-overlay">
-      <span class="rating-rawg" [appRatingBadge]="meta.rating">
-        <i class="bi bi-star-fill" aria-hidden="true"></i>
-        <strong>{{ meta.rating }} / 5</strong>
-        <small class="ms-1">RAWG</small>
+      <span class="rating-rawg">
+        <i class="bi bi-database-fill" aria-hidden="true"></i>
+        <strong>RAWG #{{ juego.id_api }}</strong>
       </span>
     </div>
   </div>
@@ -34,7 +43,7 @@
     <div class="d-flex justify-content-between align-items-start gap-2">
       <div>
         <h2 class="preview-titulo">{{ juego.titulo }}</h2>
-        <p class="preview-estudio">Desarrollado por {{ meta.desarrollador }}</p>
+        <p class="preview-estudio">Catálogo sincronizado con RAWG</p>
       </div>
       <a
         [routerLink]="['/juegos', juego._id]"
@@ -48,30 +57,23 @@
     <div class="d-flex flex-wrap gap-1 mb-2">
       @for (gen of juego.generos; track gen) {
         <span class="chip-genero">{{ gen }}</span>
+      } @empty {
+        <span class="chip-genero">Sin género asignado</span>
       }
     </div>
-
-    <p class="preview-descripcion">{{ meta.descripcion }}</p>
 
     <div class="mb-3">
       <div class="plat-linea">
         @for (plat of juego.plataformas; track plat) {
           <i
-            [class]="'bi ' + juegosDemo.iconoPlataforma(plat)"
+            [class]="'bi ' + iconoPlataforma(plat)"
             aria-hidden="true"
           ></i>
         }
-        <span>
-          {{
-            juego.plataformas
-              .map((p) => juegosDemo.etiquetaPlataforma(p))
-              .join(' · ')
-          }}
-        </span>
+        <span>{{ plataformasTexto() }}</span>
       </div>
       <small class="lanzamiento-texto">
-        Lanzamiento {{ meta.lanzamiento }} · Publicado por
-        {{ meta.distribuidor }} · RAWG #{{ juego.id_api }}
+        ID interno {{ juego._id }} · RAWG #{{ juego.id_api }}
       </small>
     </div>
 
@@ -85,8 +87,10 @@
           type="button"
           class="interruptor"
           role="switch"
-          [class.encendido]="juegosDemo.estaJugandoActualmente(juego._id)"
-          [attr.aria-checked]="juegosDemo.estaJugandoActualmente(juego._id)"
+          aria-label="Alternar jugando actualmente"
+          [disabled]="procesando"
+          [class.encendido]="usuarioApi.estaJugandoActualmente(juego._id)"
+          [attr.aria-checked]="usuarioApi.estaJugandoActualmente(juego._id)"
           (click)="alternarJugando.emit(juego)"
         >
           <span class="interruptor-circulo"></span>
@@ -97,7 +101,8 @@
         <label class="check-squad">
           <input
             type="checkbox"
-            [checked]="juegosDemo.estaBuscandoEquipo(juego._id)"
+            [disabled]="procesando"
+            [checked]="usuarioApi.estaBuscandoEquipo(juego._id)"
             (change)="alternarSquad.emit(juego)"
           />
           <span>Buscando squad</span>
@@ -106,11 +111,12 @@
         <button
           type="button"
           class="boton-ir-ficha"
+          [disabled]="procesando"
           (click)="marcarJugadoAntes.emit(juego)"
         >
           <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
           {{
-            juegosDemo.fueJugadoAntes(juego._id)
+            usuarioApi.fueJugadoAntes(juego._id)
               ? 'En jugados antes'
               : 'Jugado antes'
           }}
@@ -118,60 +124,23 @@
       </div>
 
       <p class="nota-visibilidad">
-        @if (juegosDemo.estaBuscandoEquipo(juego._id)) {
+        @if (usuarioApi.estaBuscandoEquipo(juego._id)) {
           Eres visible para otros jugadores de {{ juego.titulo }}.
         } @else {
-          Activa «Buscando squad» para aparecer en las recomendaciones de este
-          juego.
+          Activa «Buscando squad» para aparecer en las recomendaciones de este juego.
         }
       </p>
     </div>
 
     <div>
-      <div class="squad-cabecera">
-        <div>
-          <h3>Buscando squad</h3>
-          <p>Encuentra equipo para misiones, ranked o partidas casuales.</p>
-        </div>
-        <span class="en-linea">
-          <span class="punto-verde" aria-hidden="true"></span>
-          {{ meta.enLinea }} en línea
-        </span>
-      </div>
-
-      <div class="lista-jugadores">
-        @for (jugador of jugadores; track jugador.id) {
-          <div class="jugador-item">
-            <div class="jugador-avatar">{{ jugador.iniciales }}</div>
-            <div class="jugador-info">
-              <strong>{{ jugador.nombre }}</strong>
-              <span>
-                {{ jugador.plataformaEtiqueta }} · {{ jugador.actividad }}
-              </span>
-            </div>
-            <button
-              type="button"
-              class="boton-conectar"
-              [class.conectado]="jugador.conectado"
-              (click)="conectar.emit(jugador)"
-            >
-              <i
-                class="bi"
-                [class.bi-person-plus-fill]="!jugador.conectado"
-                [class.bi-check2]="jugador.conectado"
-                aria-hidden="true"
-              ></i>
-              {{ jugador.conectado ? 'Conectado' : 'Conectar' }}
-            </button>
-          </div>
-        }
-      </div>
-
       <a [routerLink]="['/juegos', juego._id]" class="ver-todos-jugadores">
-        <span>
-          Ver los {{ meta.buscandoSquad }} jugadores y grupos del juego
-        </span>
+        <span>Ver ficha completa y comunidades</span>
         <i class="bi bi-arrow-right" aria-hidden="true"></i>
+      </a>
+
+      <a routerLink="/match/recomendaciones" class="ver-todos-jugadores mt-2">
+        <span>Buscar jugadores compatibles</span>
+        <i class="bi bi-people" aria-hidden="true"></i>
       </a>
 
       <p class="nota-privacidad">

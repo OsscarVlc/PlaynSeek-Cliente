@@ -165,8 +165,21 @@
 
 @media (max-width: 800px) {
   .barra-contenido {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
+  }
+
+  .enlaces,
+  .acciones {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .usuario-boton {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .marca,

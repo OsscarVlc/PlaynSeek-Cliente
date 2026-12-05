@@ -19,8 +19,8 @@
       @if (auth.estaAutenticado()) {
         <app-estado-conexion />
 
-        <button type="button" class="campana" (click)="verNotificaciones()">
-          <i class="bi bi-bell"></i>
+        <button type="button" class="campana" aria-label="Notificaciones" (click)="verNotificaciones()">
+          <i class="bi bi-bell" aria-hidden="true"></i>
           <span class="punto"></span>
         </button>
 

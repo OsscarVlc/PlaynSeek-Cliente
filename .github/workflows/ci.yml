@@ -1,0 +1,54 @@
+# En cada PR a dev o a main: instala, corre el linter, compila y corre las pruebas
+# Los e2e no corren aqui porque necesitan la API real
+
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+
+jobs:
+  front:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: PlaynSeek
+
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      - name: Instalar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: PlaynSeek/package-lock.json
+
+      # Misma version de npm con la que se genero el package-lock.json
+      # Con otra version npm ci cree que el lock no coincide con el package.json
+      - name: Usar npm 11.6.1
+        run: npm install -g npm@11.6.1
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Linter
+        run: npm run lint
+
+      - name: Compilar
+        run: npm run build
+
+      - name: Pruebas con cobertura
+        run: npm run test:coverage
+
+      - name: Guardar reporte de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura
+          path: PlaynSeek/coverage/
+          if-no-files-found: ignore

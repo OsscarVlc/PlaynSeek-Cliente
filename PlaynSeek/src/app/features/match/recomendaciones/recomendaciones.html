@@ -13,6 +13,10 @@
     <a routerLink="/match/mis-matches">Mis matches</a>
   </nav>
 
+  @if (errorCarga()) {
+    <p role="alert">No se pudieron cargar todos los datos de Match.</p>
+  }
+
   @if (aviso()) {
     <div class="aviso" role="status">
       <span>{{ aviso() }}</span>
@@ -26,6 +30,7 @@
     <aside class="panel filtros">
       <h2>Tus filtros</h2>
 
+      @if (juegos().length) {
       <label for="juego-match">Juego</label>
       <select
         #juegoSelect
@@ -34,10 +39,11 @@
         (change)="filtroJuego.set(juegoSelect.value)"
       >
         <option value="">Todos los juegos</option>
-        @for (juego of juegos; track juego) {
+        @for (juego of juegos(); track juego) {
           <option [value]="juego">{{ juego }}</option>
         }
       </select>
+      }
 
       <label for="idioma-match">Idioma</label>
       <select
@@ -47,7 +53,7 @@
         (change)="filtroIdioma.set(idiomaSelect.value)"
       >
         <option value="">Todos los idiomas</option>
-        @for (idioma of idiomas; track idioma) {
+        @for (idioma of idiomas(); track idioma) {
           <option [value]="idioma">{{ idioma }}</option>
         }
       </select>
@@ -77,15 +83,19 @@
             <p class="idiomas">{{ jugador.idiomas.join(' · ') }}</p>
             <p class="descripcion">{{ jugador.descripcion }}</p>
 
+            @if (jugador.juegos.length) {
             <h3>Sus juegos</h3>
             <div class="juegos">
               @for (juego of jugador.juegos; track juego) {
                 <span class="juego">{{ juego }}</span>
               }
             </div>
+            }
 
-            <h3>Disponibilidad</h3>
-            <p class="disponibilidad">{{ jugador.disponibilidad }}</p>
+            @if (jugador.disponibilidad) {
+              <h3>Disponibilidad</h3>
+              <p class="disponibilidad">{{ jugador.disponibilidad }}</p>
+            }
 
             <h3>Plataformas</h3>
             <div class="plataformas">

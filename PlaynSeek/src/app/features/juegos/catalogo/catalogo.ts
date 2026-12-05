@@ -1,20 +1,28 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnDestroy,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 
+import { Auth } from '@core/services/auth';
 import { Confirm } from '@core/services/confirm';
+import { JuegoApi } from '@core/services/juego-api';
 import { Notification } from '@core/services/notification';
+import { UsuarioApi } from '@core/services/usuario-api';
+import { HasRole } from '@shared/directives/has-role';
 import { PlatformBadge } from '@shared/directives/platform-badge';
 import { Juego } from '@shared/models/juego';
 import { Plataforma } from '@shared/models/usuario';
-import { RatingBadge } from '../directives/rating-badge';
-import {
-  JuegosDemoService,
-  JugadorSquad,
-  MetadatosJuego,
-} from '../services/juegos-demo';
+import { etiquetaPlataforma, iconoPlataforma } from '@shared/utils/plataformas';
 import { JuegoPreview } from './juego-preview/juego-preview';
 
-type CriterioOrden = 'popularidad' | 'rating' | 'squad' | 'nombre';
+type CriterioOrden = 'nombre' | 'plataformas' | 'generos';
 
 interface OpcionPlataforma {
   valor: Plataforma | 'todas';
@@ -22,35 +30,42 @@ interface OpcionPlataforma {
   icono: string;
 }
 
+const LIMITE = 12;
+
 @Component({
   selector: 'app-catalogo',
-  imports: [RouterLink, PlatformBadge, RatingBadge, JuegoPreview],
+  imports: [RouterLink, PlatformBadge, HasRole, JuegoPreview],
   templateUrl: './catalogo.html',
   styleUrl: './catalogo.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class Catalogo {
-  juegosDemo = inject(JuegosDemoService);
-  notificacion = inject(Notification);
-  confirmar = inject(Confirm);
+export class Catalogo implements OnInit, OnDestroy {
+  private readonly juegoApi = inject(JuegoApi);
+  private readonly auth = inject(Auth);
+  readonly usuarioApi = inject(UsuarioApi);
+  readonly notificacion = inject(Notification);
+  private readonly confirmar = inject(Confirm);
 
+  readonly etiquetaPlataforma = etiquetaPlataforma;
+  readonly iconoPlataforma = iconoPlataforma;
+
+  // Datos desde el API
+  readonly juegos = signal<Juego[]>([]);
+  readonly cargando = signal(true);
+  readonly error = signal(false);
+  readonly pagina = signal(1);
+  readonly totalPaginas = signal(0);
+  readonly total = signal(0);
+  readonly procesandoJuegoId = signal<string | null>(null);
+
+  // Filtros en pantalla
+  readonly busquedaInput = signal('');
   readonly busqueda = signal('');
   readonly generoSeleccionado = signal<string>('Todos');
   readonly plataformaSeleccionada = signal<Plataforma | 'todas'>('todas');
   readonly soloMisJuegos = signal(false);
-  readonly orden = signal<CriterioOrden>('popularidad');
-  readonly juegoPreviewId = signal<string | null>('j1');
-
-  readonly generosDisponibles = [
-    'Todos',
-    'Acción',
-    'Aventura',
-    'RPG',
-    'Shooter',
-    'Estrategia',
-    'Carreras',
-    'Deportes',
-    'Sandbox',
-  ];
+  readonly orden = signal<CriterioOrden>('nombre');
+  readonly juegoPreviewId = signal<string | null>(null);
 
   readonly plataformasDisponibles: OpcionPlataforma[] = [
     { valor: 'todas', etiqueta: 'Todas', icono: 'bi-grid-fill' },
@@ -61,6 +76,16 @@ export class Catalogo {
     { valor: 'mobile', etiqueta: 'Móvil', icono: 'bi-phone' },
   ];
 
+  readonly generosDisponibles = computed<string[]>(() => {
+    const unicos = new Set<string>();
+    for (const juego of this.juegos()) {
+      for (const genero of juego.generos) {
+        unicos.add(genero);
+      }
+    }
+    return ['Todos', ...[...unicos].sort((a, b) => a.localeCompare(b, 'es'))];
+  });
+
   readonly juegosFiltrados = computed(() => {
     const termino = this.busqueda().trim().toLowerCase();
     const genero = this.generoSeleccionado();
@@ -68,12 +93,12 @@ export class Catalogo {
     const soloMios = this.soloMisJuegos();
     const criterio = this.orden();
 
-    const filtrados = this.juegosDemo.juegos().filter((juego) => {
+    const filtrados = this.juegos().filter((juego) => {
       if (juego.activo === false) {
         return false;
       }
 
-      if (soloMios && !this.juegosDemo.estaJugandoActualmente(juego._id)) {
+      if (soloMios && !this.usuarioApi.estaJugandoActualmente(juego._id)) {
         return false;
       }
 
@@ -87,9 +112,7 @@ export class Catalogo {
 
       if (termino) {
         const coincideTitulo = juego.titulo.toLowerCase().includes(termino);
-        const coincideGenero = juego.generos.some((g) =>
-          g.toLowerCase().includes(termino)
-        );
+        const coincideGenero = juego.generos.some((g) => g.toLowerCase().includes(termino));
         return coincideTitulo || coincideGenero;
       }
 
@@ -97,19 +120,14 @@ export class Catalogo {
     });
 
     return [...filtrados].sort((a, b) => {
-      const metaA = this.juegosDemo.obtenerMetadatos(a._id);
-      const metaB = this.juegosDemo.obtenerMetadatos(b._id);
-
       switch (criterio) {
-        case 'rating':
-          return metaB.rating - metaA.rating;
-        case 'squad':
-          return metaB.buscandoSquad - metaA.buscandoSquad;
+        case 'plataformas':
+          return b.plataformas.length - a.plataformas.length;
+        case 'generos':
+          return b.generos.length - a.generos.length;
         case 'nombre':
-          return a.titulo.localeCompare(b.titulo, 'es');
-        case 'popularidad':
         default:
-          return metaB.enLinea - metaA.enLinea;
+          return a.titulo.localeCompare(b.titulo, 'es');
       }
     });
   });
@@ -119,27 +137,7 @@ export class Catalogo {
     if (!id) {
       return null;
     }
-    return (
-      this.juegosDemo.obtenerJuegoPorId(id) ??
-      this.juegosFiltrados()[0] ??
-      null
-    );
-  });
-
-  readonly metaPreview = computed<MetadatosJuego | null>(() => {
-    const juego = this.juegoPreview();
-    if (!juego) {
-      return null;
-    }
-    return this.juegosDemo.obtenerMetadatos(juego._id);
-  });
-
-  readonly jugadoresPreview = computed<JugadorSquad[]>(() => {
-    const juego = this.juegoPreview();
-    if (!juego) {
-      return [];
-    }
-    return this.juegosDemo.obtenerJugadoresParaJuego(juego._id).slice(0, 3);
+    return this.juegos().find((j) => j._id === id) ?? null;
   });
 
   readonly tituloSeccion = computed(() => {
@@ -148,10 +146,77 @@ export class Catalogo {
     }
     const plat = this.plataformaSeleccionada();
     if (plat === 'todas') {
-      return 'Populares en el catálogo';
+      return 'Catálogo de juegos';
     }
-    return `Populares en ${this.juegosDemo.etiquetaPlataforma(plat)}`;
+    return `Juegos en ${this.etiquetaPlataforma(plat)}`;
   });
+
+  private readonly filtroBusqueda$ = new Subject<string>();
+  private subBusqueda?: Subscription;
+
+  ngOnInit(): void {
+    this.cargar();
+    if (this.auth.estaAutenticado() && !this.usuarioApi.perfil()) {
+      this.usuarioApi.obtenerPerfil().subscribe({ error: () => undefined });
+    }
+
+    this.subBusqueda = this.filtroBusqueda$
+      .pipe(debounceTime(250), distinctUntilChanged())
+      .subscribe((valor) => this.busqueda.set(valor));
+  }
+
+  ngOnDestroy(): void {
+    this.subBusqueda?.unsubscribe();
+  }
+
+  cargar(): void {
+    this.cargando.set(true);
+    this.error.set(false);
+
+    this.juegoApi.listar(this.pagina(), LIMITE).subscribe({
+      next: (respuesta) => {
+        this.juegos.set(respuesta.data);
+        this.totalPaginas.set(respuesta.totalPaginas);
+        this.total.set(respuesta.total);
+        this.cargando.set(false);
+
+        const actualId = this.juegoPreviewId();
+        if (actualId && !respuesta.data.some((j) => j._id === actualId)) {
+          this.juegoPreviewId.set(respuesta.data[0]?._id ?? null);
+        } else if (!actualId && respuesta.data.length > 0) {
+          this.juegoPreviewId.set(respuesta.data[0]._id);
+        }
+      },
+      error: () => {
+        this.error.set(true);
+        this.cargando.set(false);
+      },
+    });
+  }
+
+  alEscribirBusqueda(valor: string): void {
+    this.busquedaInput.set(valor);
+    this.filtroBusqueda$.next(valor);
+  }
+
+  limpiarBusqueda(): void {
+    this.busquedaInput.set('');
+    this.busqueda.set('');
+  }
+
+  paginaAnterior(): void {
+    if (this.pagina() > 1) {
+      this.pagina.update((p) => p - 1);
+      this.cargar();
+    }
+  }
+
+  paginaSiguiente(): void {
+    if (this.pagina() < this.totalPaginas()) {
+      this.pagina.update((p) => p + 1);
+      this.cargar();
+    }
+  }
 
   seleccionarJuego(juego: Juego): void {
     this.juegoPreviewId.set(juego._id);
@@ -177,6 +242,7 @@ export class Catalogo {
   }
 
   limpiarFiltros(): void {
+    this.busquedaInput.set('');
     this.busqueda.set('');
     this.generoSeleccionado.set('Todos');
     this.plataformaSeleccionada.set('todas');
@@ -185,94 +251,88 @@ export class Catalogo {
   }
 
   alternarJugandoActualmente(juego: Juego): void {
-    if (this.juegosDemo.estaJugandoActualmente(juego._id)) {
+    if (this.procesandoJuegoId()) return;
+
+    if (this.usuarioApi.estaJugandoActualmente(juego._id)) {
       this.confirmar.pedir(
-        `¿Deseas quitar "${juego.titulo}" de tu lista de juegos activos?`,
+        `¿Deseas mover "${juego.titulo}" fuera de tus juegos activos? Pasará a tu historial de juegos pasados.`,
         () => {
-          this.juegosDemo.quitarJuegoActivo(juego._id);
-          this.notificacion.info(
-            `"${juego.titulo}" se quitó de tus juegos activos.`
-          );
+          this.procesandoJuegoId.set(juego._id);
+          this.usuarioApi.quitarJuegoActivo(juego._id).subscribe({
+            next: () => {
+              this.procesandoJuegoId.set(null);
+              this.notificacion.info(`"${juego.titulo}" se movió a tu historial de juegos pasados.`);
+            },
+            error: () => this.procesandoJuegoId.set(null),
+          });
         },
-        'Quitar juego activo'
+        'Quitar juego activo',
       );
-    } else {
-      this.juegosDemo.activarJuego(juego._id, true);
-      this.notificacion.exito(
-        `¡Agregaste "${juego.titulo}" a tus juegos activos!`
-      );
+      return;
     }
+
+    this.procesandoJuegoId.set(juego._id);
+    this.usuarioApi.agregarJuegoActivo(juego._id, true).subscribe({
+      next: () => {
+        this.procesandoJuegoId.set(null);
+        this.notificacion.exito(`¡Agregaste "${juego.titulo}" a tus juegos activos!`);
+      },
+      error: () => this.procesandoJuegoId.set(null),
+    });
   }
 
   alternarBuscaSquad(juego: Juego): void {
-    const buscando = this.juegosDemo.alternarBuscaEquipo(juego._id);
-    if (buscando) {
-      this.notificacion.exito(
-        `Ahora apareces como "Buscando squad" en ${juego.titulo}.`
-      );
-    } else {
-      this.notificacion.info(
-        `Pausaste la búsqueda de squad para ${juego.titulo}.`
-      );
-    }
+    if (this.procesandoJuegoId()) return;
+
+    const nuevoEstado = !this.usuarioApi.estaBuscandoEquipo(juego._id);
+    this.procesandoJuegoId.set(juego._id);
+    this.usuarioApi.agregarJuegoActivo(juego._id, nuevoEstado).subscribe({
+      next: () => {
+        this.procesandoJuegoId.set(null);
+        if (nuevoEstado) {
+          this.notificacion.exito(`Ahora apareces como "Buscando squad" en ${juego.titulo}.`);
+        } else {
+          this.notificacion.info(`Pausaste la búsqueda de squad para ${juego.titulo}.`);
+        }
+      },
+      error: () => this.procesandoJuegoId.set(null),
+    });
   }
 
   marcarJugadoAntes(juego: Juego): void {
-    if (this.juegosDemo.fueJugadoAntes(juego._id)) {
+    if (this.procesandoJuegoId()) return;
+
+    if (this.usuarioApi.fueJugadoAntes(juego._id)) {
       this.confirmar.pedir(
         `¿Quieres quitar "${juego.titulo}" de tu historial de juegos pasados?`,
         () => {
-          this.juegosDemo.quitarDeJugadosAntes(juego._id);
-          this.notificacion.info(
-            `Se eliminó "${juego.titulo}" de tus juegos pasados.`
-          );
+          this.procesandoJuegoId.set(juego._id);
+          this.usuarioApi.quitarJuegoPasado(juego._id).subscribe({
+            next: () => {
+              this.procesandoJuegoId.set(null);
+              this.notificacion.info(`Se eliminó "${juego.titulo}" de tus juegos pasados.`);
+            },
+            error: () => this.procesandoJuegoId.set(null),
+          });
         },
-        'Quitar de jugados antes'
+        'Quitar de jugados antes',
       );
       return;
     }
 
-    if (this.juegosDemo.estaJugandoActualmente(juego._id)) {
-      this.confirmar.pedir(
-        `¿Deseas mover "${juego.titulo}" de tus juegos activos a tu historial de "Jugado antes"?`,
-        () => {
-          this.juegosDemo.marcarComoJugadoAntes(juego._id);
-          this.notificacion.exito(
-            `"${juego.titulo}" se movió a tu historial de juegos pasados.`
-          );
-        },
-        'Mover a jugados antes'
-      );
-    } else {
-      this.juegosDemo.marcarComoJugadoAntes(juego._id);
-      this.notificacion.exito(
-        `Guardaste "${juego.titulo}" en tus juegos jugados anteriormente.`
-      );
-    }
-  }
-
-  conectarConJugador(juego: Juego, jugador: JugadorSquad): void {
-    if (jugador.conectado) {
-      this.confirmar.pedir(
-        `¿Deseas cancelar la solicitud de match enviada a ${jugador.nombre} para jugar ${juego.titulo}?`,
-        () => {
-          this.juegosDemo.cancelarSolicitudSquad(juego._id, jugador.id);
-          this.notificacion.advertencia(
-            `Solicitud para ${jugador.nombre} cancelada.`
-          );
-        },
-        'Cancelar solicitud de conexión'
-      );
-      return;
-    }
-
-    this.juegosDemo.enviarSolicitudSquad(juego._id, jugador.id);
-    this.notificacion.exito(
-      `Solicitud de squad enviada a ${jugador.nombre} para ${juego.titulo}.`
+    this.confirmar.pedir(
+      `¿Quieres marcar "${juego.titulo}" en tu historial de juegos pasados?`,
+      () => {
+        this.procesandoJuegoId.set(juego._id);
+        this.usuarioApi.agregarJuegoPasado(juego._id).subscribe({
+          next: () => {
+            this.procesandoJuegoId.set(null);
+            this.notificacion.exito(`Guardaste "${juego.titulo}" en tus juegos jugados anteriormente.`);
+          },
+          error: () => this.procesandoJuegoId.set(null),
+        });
+      },
+      'Guardar en jugados antes',
     );
-  }
-
-  metadatosDe(juegoId: string): MetadatosJuego {
-    return this.juegosDemo.obtenerMetadatos(juegoId);
   }
 }

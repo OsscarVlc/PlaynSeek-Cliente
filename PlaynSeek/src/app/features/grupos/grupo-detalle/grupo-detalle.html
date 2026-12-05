@@ -29,7 +29,11 @@
 
   <!-- ESTADO: con datos -->
   @else if (grupo(); as grupoActual) {
-    <header class="portada">
+    <header class="portada" [class.tiene-imagen]="!!grupoActual.imagen">
+      @if (grupoActual.imagen) {
+        <img [src]="grupoActual.imagen" [alt]="'Portada de ' + grupoActual.nombre" class="portada-imagen" />
+      }
+
       <div class="portada-contenido">
         <span class="etiqueta">Creado el {{ formatearFecha(grupoActual.fecha_creacion) }}</span>
         <h1>{{ grupoActual.nombre }}</h1>
@@ -46,6 +50,39 @@
         </div>
 
         <div class="acciones-pertenencia">
+          <!-- Botones de visualización y descarga de portada -->
+          @if (grupoActual.imagen) {
+            <button type="button" class="boton-secundario" (click)="abrirPortada()" title="Ver portada completa">
+              <i class="bi bi-box-arrow-up-right"></i>
+              Ver portada
+            </button>
+            <button type="button" class="boton-secundario" (click)="descargarPortada()" title="Descargar imagen">
+              <i class="bi bi-download"></i>
+              Descargar
+            </button>
+          }
+
+          <!-- Botones de administración de portada (líder o admin) -->
+          @if (puedeEditarPortada()) {
+            <button type="button" class="boton-secundario" (click)="conmutarGestionPortada()">
+              <i class="bi bi-image"></i>
+              {{ mostrarGestionPortada() ? 'Cerrar panel portada' : (grupoActual.imagen ? 'Cambiar portada' : 'Subir portada') }}
+            </button>
+
+            @if (grupoActual.imagen) {
+              <button
+                type="button"
+                class="boton-peligro"
+                [disabled]="procesando()"
+                (click)="eliminarPortadaDirecta()"
+                title="Eliminar portada actual"
+              >
+                <i class="bi bi-trash"></i>
+                Eliminar portada
+              </button>
+            }
+          }
+
           @if (esLider()) {
             <!-- Solo el líder puede editar y eliminar -->
             <a class="boton-principal" [routerLink]="['/grupos', grupoActual._id, 'editar']">
@@ -66,6 +103,20 @@
         </div>
       </div>
     </header>
+
+    <!-- Panel interactivo de gestión de portada (Entrega 4 - Archivos) -->
+    @if (mostrarGestionPortada()) {
+      <div class="panel-gestion-portada">
+        <app-subir-portada
+          [grupoId]="grupoActual._id"
+          [imagenActual]="grupoActual.imagen"
+          [puedeEditar]="puedeEditarPortada()"
+          (portadaActualizada)="onPortadaActualizada($event)"
+          (portadaEliminada)="onPortadaEliminada()"
+          (cerrar)="mostrarGestionPortada.set(false)"
+        />
+      </div>
+    }
 
     <nav class="tabs" aria-label="Secciones del grupo">
       <button
@@ -158,7 +209,7 @@
                 <button
                   class="boton-principal"
                   type="submit"
-                  [disabled]="!nuevoPost.trim() || leyendoImagenPost()"
+                  [disabled]="!nuevoPost.trim() || leyendoImagenPost() || guardandoPost()"
                 >
                   Publicar
                 </button>
@@ -180,7 +231,24 @@
                     </div>
                   </header>
 
-                  <p class="texto-publicado">{{ post.contenido }}</p>
+                  @if (edicion()?.tipo === 'post' && edicion()?.id === post.id) {
+                                      <form class="comentario-form" (ngSubmit)="guardarEdicion()">
+                                        <label class="campo-label" for="editar-muro">Editar publicación</label>
+                                        <textarea id="editar-muro" name="editarMuro" [(ngModel)]="textoEdicion" maxlength="2000"></textarea>
+                                        <div class="editor-footer">
+                                          <button type="submit" class="boton-principal" [disabled]="guardandoMuro() || !textoEdicion.trim()">Guardar</button>
+                                          <button type="button" class="boton-secundario" (click)="edicion.set(null)">Cancelar</button>
+                                        </div>
+                                      </form>
+                                    } @else {
+                                      <p class="texto-publicado">{{ post.contenido }}</p>
+                                      @if (post.autorId === usuarioActualId) {
+                                        <div class="editor-footer">
+                                          <button type="button" class="boton-secundario" (click)="editar('post', post.id, post.contenido)">Editar publicación</button>
+                                          <button type="button" class="boton-secundario" [disabled]="guardandoMuro()" (click)="eliminarDelMuro('post', post.id)">Eliminar publicación</button>
+                                        </div>
+                                      }
+                                    }
 
                   @if (post.imagen; as imagen) {
                     <img class="imagen-publicada" [src]="imagen" [alt]="'Imagen publicada por ' + post.autor" />
@@ -204,7 +272,24 @@
                               {{ comentario.fecha | date: 'dd/MM HH:mm' }}
                             </time>
                           </header>
-                          <p>{{ comentario.contenido }}</p>
+                          @if (edicion()?.tipo === 'comentario' && edicion()?.id === comentario.id) {
+                                              <form class="comentario-form" (ngSubmit)="guardarEdicion()">
+                                                <label class="campo-label" for="editar-muro">Editar comentario</label>
+                                                <textarea id="editar-muro" name="editarMuro" [(ngModel)]="textoEdicion" maxlength="500"></textarea>
+                                                <div class="editor-footer">
+                                                  <button type="submit" class="boton-principal" [disabled]="guardandoMuro() || !textoEdicion.trim()">Guardar</button>
+                                                  <button type="button" class="boton-secundario" (click)="edicion.set(null)">Cancelar</button>
+                                                </div>
+                                              </form>
+                                            } @else {
+                                              <p class="texto-publicado">{{ comentario.contenido }}</p>
+                                              @if (comentario.autorId === usuarioActualId) {
+                                                <div class="editor-footer">
+                                                  <button type="button" class="boton-secundario" (click)="editar('comentario', comentario.id, comentario.contenido)">Editar comentario</button>
+                                                  <button type="button" class="boton-secundario" [disabled]="guardandoMuro()" (click)="eliminarDelMuro('comentario', comentario.id)">Eliminar comentario</button>
+                                                </div>
+                                              }
+                                            }
                         </article>
                       } @empty {
                         <p class="sin-comentarios">Sé el primero en comentar.</p>
@@ -225,7 +310,7 @@
                         <button
                           type="submit"
                           class="boton-principal"
-                          [disabled]="!(borradoresComentarios[post.id] ?? '').trim()"
+                          [disabled]="guardandoMuro() || !(borradoresComentarios[post.id] ?? '').trim()"
                         >
                           Comentar
                         </button>
@@ -275,13 +360,16 @@
               } @empty {
                 <div class="estado-vacio">
                   <h3>Todavía no hay mensajes</h3>
-                  <p>Saluda a tu equipo para comenzar.</p>
+                  <p>Saluda a tu equipo para comenzar la conversación en vivo.</p>
                 </div>
               }
             </div>
 
             <form class="chat-form" (ngSubmit)="enviarMensaje()">
               <label class="campo-label" for="mensaje-grupo">Tu mensaje</label>
+              @if (realtime.estado() !== 'conectado') {
+                <p role="status">Sin conexión al chat. Puedes seguir escribiendo mientras se restablece.</p>
+              }
 
               <div class="chat-input">
                 <input
@@ -292,7 +380,7 @@
                   placeholder="Escribe un mensaje..."
                   autocomplete="off"
                 />
-                <button type="submit" class="boton-principal" [disabled]="!nuevoMensaje.trim()">
+                <button type="submit" class="boton-principal" [disabled]="realtime.estado() !== 'conectado' || !salaLista() || !nuevoMensaje.trim()">
                   Enviar
                 </button>
               </div>

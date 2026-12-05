@@ -30,6 +30,11 @@ body {
   font-family: var(--pns-fuente-texto);
 }
 
+:is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--pns-color-primario);
+  outline-offset: 3px;
+}
+
 // Todos los títulos usan la fuente de títulos
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--pns-fuente-titulo);

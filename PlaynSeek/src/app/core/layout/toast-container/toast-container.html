@@ -1,4 +1,4 @@
-<div class="toast-zona">
+<div class="toast-zona" aria-live="polite" aria-relevant="additions">
 
   @for (toast of notificacion.toasts(); track toast.id) {
     <div
@@ -13,8 +13,9 @@
       <button
         type="button"
         class="btn-close ms-3"
+        aria-label="Cerrar aviso"
         (click)="notificacion.cerrar(toast.id)"
-      ></button>
+      ><span class="visually-hidden">Cerrar aviso</span></button>
     </div>
   }
 </div>

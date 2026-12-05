@@ -1,146 +1,277 @@
-# Play N Seek (Front)
+# Play N Seek (Cliente Web)
 
-Front de Play N Seek, una plataforma de matchmaking para gamers. Hecho en Angular y TypeScript con Bootstrap.
+Plataforma para encontrar jugadores compatibles, armar squad y unirse a comunidades de videojuegos. Este repositorio tiene el front en Angular; la API vive en [Proyecto-Servidor](https://github.com/SergioABC123/Proyecto-Servidor).
 
-**Entrega actual (3): integración con la API.** Las vistas consumen datos reales del back, con formularios validados, CRUD completo de grupos y manejo de estados de carga, error y vacío.
+**Materia:** Tecnologías de Desarrollo en el Cliente (ITESO)
+**Equipo:** Oscar Velasco, Sergio Bernal, Andrés Huerta
+**Entrega actual:** Entrega 5, pruebas, optimización y cierre (etiqueta `entrega-5`)
 
-## Backend elegido: API propia
+---
 
-Usamos nuestra propia API REST en Express + TypeScript + MongoDB, la que desarrollamos en la materia de Tecnologías de Desarrollo en el Servidor (repositorio `SergioABC123/Proyecto-Servidor`).
+## Contenido
 
+1. [Tecnologías](#tecnologías)
+2. [Cómo correr el proyecto](#cómo-correr-el-proyecto)
+3. [Usuarios de prueba](#usuarios-de-prueba)
+4. [Scripts disponibles](#scripts-disponibles)
+5. [Pruebas](#pruebas)
+6. [Integración continua](#integración-continua)
+7. [Optimizaciones y Lighthouse](#optimizaciones-y-lighthouse)
+8. [Accesibilidad y responsive](#accesibilidad-y-responsive)
+9. [Funcionalidad por entrega](#funcionalidad-por-entrega)
+10. [Estructura del proyecto](#estructura-del-proyecto)
+11. [Problemas conocidos](#problemas-conocidos)
+
+---
+
+## Tecnologías
+
+- Angular 21 con componentes standalone, signals, control flow (`@if`, `@for`, `@defer`) y detección de cambios sin zone.js
+- Bootstrap 5 y Bootstrap Icons
+- HttpClient con interceptores funcionales (token y errores), guards funcionales y `provideAppInitializer` para recuperar la sesión
+- Socket.IO para chat y notificaciones en tiempo real
+- Vitest (vía `@angular/build:unit-test`) con cobertura v8
+- Playwright para pruebas e2e contra la API real
+- ESLint con angular-eslint (incluye reglas de accesibilidad en plantillas)
+- GitHub Actions para CI
+
+---
 
 ## Cómo correr el proyecto
 
-### 1. Back
+### Requisitos
 
-En el repositorio del back, rama `main`, carpeta `BACKEND`:
+- Node 24 y npm 11
+- La API de [Proyecto-Servidor](https://github.com/SergioABC123/Proyecto-Servidor) corriendo con su `.env` (MongoDB, Dgraph, Cloudinary y correo)
+
+### 1. Backend
 
 ```bash
+cd Proyecto-Servidor/BACKEND
 npm install
+cp .env.example .env   # llenar los valores
 npm run dev
 ```
 
-El archivo `.env` debe estar dentro de `BACKEND` La API queda en `http://localhost:3000`.
+La API queda en `http://localhost:3000`.
 
-### 2. Front
-
-El proyecto de Angular está dentro de la carpeta `PlaynSeek`:
+### 2. Frontend
 
 ```bash
-cd PlaynSeek
+cd PlaynSeek-Cliente/PlaynSeek
 npm install
-ng serve
+npm start
 ```
 
-La app abre en `http://localhost:4200`.
+La aplicación abre en `http://localhost:4200`. La URL de la API está en `src/environments/environment.development.ts` (desarrollo) y `src/environments/environment.ts` (producción).
 
-### Usuario de prueba
+### 3. Build de producción
 
-Para entrar al portal se necesita una cuenta con el correo confirmado. 
-
-## Variables de entorno
-
-La URL base de la API se lee de los archivos de entorno de Angular, nunca se escribe dentro de los servicios:
-
-| Archivo | Se usa con | `apiUrl` |
-|---|---|---|
-| `src/environments/environment.development.ts` | `ng serve` | `http://localhost:3000` |
-| `src/environments/environment.ts` | `ng build` | dominio del back desplegado |
-
-Los servicios importan siempre `environment` (`import { environment } from '@env/environment'`), y Angular sustituye el archivo según el modo de compilación (`fileReplacements` en `angular.json`).
-
-## Arquitectura de la capa de datos
-
-```
-PlaynSeek/src/app/
-  core/
-    services/      Llamadas HTTP (grupo-api.ts) y sesión (auth.ts)
-    interceptors/  token-interceptor.ts y error-interceptor.ts
-    guards/        authGuard y roleGuard
-  shared/
-    models/        Modelos tipados (Grupo, Usuario, Paginado<T>...)
-  features/        Pantallas, una carpeta por sección
+```bash
+npm run build
 ```
 
-- **Servicios:** las llamadas HTTP viven solo en `core/services`. Los componentes nunca usan `HttpClient` directo.
-- **Interceptor del token:** agrega `Authorization: Bearer <token>` a cada petición hacia nuestra API.
-- **Interceptor de errores:** atrapa los errores de todas las peticiones en un solo lugar, muestra el `message` del back en un toast y relanza el error para que cada pantalla actualice su estado.
-- **Sesión:** el token se guarda en `localStorage` y al arrancar la app se recupera el usuario con `GET /user/me`. Sabemos que `localStorage` es vulnerable a XSS; para el alcance de esta entrega lo aceptamos y lo dejamos documentado como riesgo.
+El resultado queda en `dist/PlaynSeek/browser`.
 
-## Contrato de la API
+---
 
-Base URL: `http://localhost:3000` en desarrollo.
-Las rutas protegidas piden el encabezado `Authorization: Bearer <token>`.
+## Usuarios de prueba
 
-### Modelo Grupo
+Estos usuarios existen en la base de datos de desarrollo y son los que usan las pruebas e2e.
 
-| Campo | Tipo | Notas |
-|---|---|---|
-| `_id` | string | |
-| `nombre` | string | obligatorio |
-| `descripcion` | string | opcional |
-| `fecha_creacion` | string (fecha ISO) | |
-| `lider_id` | string | id del usuario líder |
-| `integrantes` | string[] | ids de usuarios |
-| `activo` | boolean | `false` = eliminado (borrado lógico) |
+| Rol | Correo | Contraseña |
+| --- | --- | --- |
+| Usuario (líder de grupos) | `prueba@gmail.com` | `123456789` |
+| Moderador | `mod@playnseek.com` | `Moder12345` |
+| Administrador | `admin@playnseek.com` | `Admin12345` |
 
-### Lista paginada
+---
 
-```json
-{ "data": [], "pagina": 1, "totalPaginas": 0, "total": 0 }
+## Scripts disponibles
+
+Todos se corren dentro de `PlaynSeek/`.
+
+| Script | Qué hace |
+| --- | --- |
+| `npm start` | Servidor de desarrollo en el puerto 4200 |
+| `npm run start:prod` | Servidor con la configuración de producción |
+| `npm run build` | Build de producción |
+| `npm run lint` | ESLint sobre `src` y `e2e` |
+| `npm test` | Pruebas unitarias y de componente una sola vez |
+| `npm run test:watch` | Pruebas en modo watch |
+| `npm run test:coverage` | Pruebas con reporte de cobertura en `coverage/` |
+| `npm run e2e` | Pruebas e2e con Playwright (levanta el front si no está corriendo) |
+| `npm run e2e:ui` | Playwright en modo interfaz |
+| `npm run e2e:report` | Abre el último reporte HTML de Playwright |
+| `npm run lighthouse:antes` / `lighthouse:despues` | Build de producción, lo sirve con gzip y corre Lighthouse móvil sobre la landing y el login; deja los reportes en `docs/lighthouse/` |
+
+---
+
+## Pruebas
+
+### Unitarias y de componente (Vitest)
+
+```bash
+npm test
+npm run test:coverage
 ```
 
-### Endpoints
+Resultado actual: **13 archivos, 66 pruebas** pasan. La cobertura de líneas en `src/app/core` es de **81.5%** (requisito: 60%).
 
-| Método y ruta | Acceso | Body | Respuesta exitosa |
-|---|---|---|---|
-| `POST /user/login` | público | `{ email, password }` | 200 `{ token }` |
-| `GET /user/me` | token | | 200 `{ message, user: { id, correo, rol, nombre, foto_perfil } }` |
-| `GET /grupo` | público | | 200 lista paginada de grupos |
-| `GET /grupo/:id` | público | | 200 `Grupo` |
-| `POST /grupo` | token | `{ nombre, descripcion? }` | 201 `{ message, grupo }` |
-| `PATCH /grupo/:id` | token, solo el líder | `{ nombre?, descripcion? }` | 200 `Grupo` actualizado |
-| `DELETE /grupo/:id` | token, solo el líder | | 200 `{ message }` |
+| Archivo | Tipo | Qué cubre | Autor |
+| --- | --- | --- | --- |
+| `core/services/auth.spec.ts` | Unitaria | Login correcto y fallido, logout, persistencia al recargar, token expirado (401) y error del servidor | Oscar |
+| `core/interceptors/interceptors.spec.ts` | Unitaria | El token solo se manda a nuestra API; 401 cierra sesión y redirige con `returnUrl`; 401 en login; 403; sin conexión; otros errores | Oscar |
+| `core/guards/guards.spec.ts` | Unitaria | `authGuard`, `guestGuard` y `roleGuard` (permitir y denegar) y `salidaFormGuard` | Oscar |
+| `core/services/reporte-api.spec.ts` | Unitaria | Listar con filtros, contar, crear y cambiar estado de reportes | Oscar |
+| `shared/validators/no-solo-espacios.spec.ts` | Unitaria | Validador personalizado de formularios | Oscar |
+| `core/services/grupo-api.spec.ts` | Unitaria | Listar, crear, eliminar y subir portada con progreso | Sergio |
+| `core/services/juego-api.spec.ts` | Unitaria | Listar catálogo paginado, obtener detalle, buscar e importar desde RAWG, editar y eliminar juegos | Andrés |
+| `core/services/usuario-api.spec.ts` | Unitaria | Cargar y actualizar perfil (JSON y `FormData` con foto), gestionar juegos activos/pasados y eliminar cuenta | Andrés |
+| `features/grupos/grupo-form/grupo-form.spec.ts` | Componente | Errores por campo, `aria-invalid`, botón deshabilitado al guardar y para quien no es líder | Oscar |
+| `features/grupos/grupos-lista/grupos-lista.spec.ts` | Componente | Estados de carga, error con reintento, vacío y con datos | Oscar |
+| `shared/directives/has-role.spec.ts` | Componente | La directiva `*appHasRole` muestra u oculta según el rol | Sergio |
+| `features/grupos/subir-portada/subir-portada.spec.ts` | Componente | Validación de tipo y tamaño de archivo, progreso y cancelación | Andrés |
+| `app.spec.ts` | Componente | La app se crea con su título accesible | Equipo |
 
-Parámetros de `GET /grupo`: `pagina` (por defecto 1), `limite` (por defecto 10), `q` (busca por nombre, sin distinguir mayúsculas) e `incluirInactivos` (por defecto `false`).
+### e2e (Playwright)
 
-`PATCH` rechaza con 400 un body que traiga `lider_id`, `integrantes` o `activo`. Por eso el servicio del front solo envía `nombre` y `descripcion`.
+Las pruebas e2e corren contra la API real, así que el back debe estar encendido.
 
-### Respuestas de error
+1. Copiar `PlaynSeek/.env.e2e.example` como `PlaynSeek/.env.e2e` y llenar los correos y contraseñas de la tabla de usuarios de prueba. `.env.e2e` no se sube al repo.
+2. Correr:
 
-Todos los errores responden con la misma forma:
-
-```json
-{ "message": "Texto del error" }
+```bash
+npm run e2e
 ```
 
-| Código | Cuándo |
-|---|---|
-| 400 | Falta un dato obligatorio, id con formato inválido o campos no editables en un `PATCH` |
-| 401 | Sin token, token inválido, credenciales incorrectas o correo sin confirmar |
-| 403 | El usuario no es el líder del grupo |
-| 404 | El grupo no existe o está inactivo |
-| 500 | Error del servidor |
+El proyecto `setup` (`e2e/auth.setup.ts`) inicia sesión por la API con cada rol y guarda el token en `e2e/.auth/`, así las demás pruebas entran ya con sesión. Las pruebas que crean datos usan nombres únicos (`nombreUnico()` con timestamp) y los borran al terminar.
 
-Si el servidor no responde (apagado o sin conexión), el front muestra "No se pudo conectar con el servidor".
+Resultado actual: **15 pruebas** pasan (3 de setup y 12 flujos).
 
-### Validaciones del front
+| Archivo | Flujo | Autor |
+| --- | --- | --- |
+| `e2e/sesion.spec.ts` | Ruta protegida que manda al login con `returnUrl` y login por UI; credenciales inválidas; token expirado; sesión que persiste al recargar y logout | Oscar |
+| `e2e/permisos.spec.ts` | El usuario no ve opciones de moderación ni admin; entrar por URL lo manda a `/403`; el API responde 403; el moderador entra a reportes pero no a admin | Oscar |
+| `e2e/crud-grupos.spec.ts` | Login por UI, crear grupo con nombre único, verlo en la lista, editarlo y eliminarlo con confirmación | Andrés |
+| `e2e/tiempo-real.spec.ts` | Dos sesiones en el chat de un grupo: el mensaje llega sin recargar y la vista no se desborda a 375 px | Sergio |
+| `e2e/smoke.spec.ts` | La landing carga sin sesión y el dashboard con sesión | Equipo |
 
-El back solo exige que el nombre exista, así que el front agrega reglas propias:
+Variables de `.env.e2e`:
 
-| Campo | Reglas |
-|---|---|
-| Nombre del grupo | obligatorio, entre 3 y 50 caracteres, no puede ser solo espacios (validador personalizado) |
-| Descripción | opcional, máximo 200 caracteres |
-| Correo (login) | obligatorio, formato de correo |
-| Contraseña (login) | obligatoria, mínimo 6 caracteres |
+| Variable | Ejemplo |
+| --- | --- |
+| `E2E_APP_URL` | `http://localhost:4200` |
+| `E2E_API_URL` | `http://localhost:3000` |
+| `E2E_USUARIO_CORREO` / `E2E_USUARIO_PASSWORD` | Usuario normal |
+| `E2E_MOD_CORREO` / `E2E_MOD_PASSWORD` | Moderador |
+| `E2E_ADMIN_CORREO` / `E2E_ADMIN_PASSWORD` | Administrador |
 
+---
 
+## Integración continua
 
-## Flujo de trabajo
+`.github/workflows/ci.yml` corre en cada pull request y push a `dev` y `main`:
 
-- Cada integrante trabaja en su rama: `oscar`, `sergio` o `andres`.
-- Antes de cada sesión, traer lo último: `git merge origin/main`.
-- Cada funcionalidad llega a `main` por **Pull Request**, revisado y aprobado por otro integrante del equipo.
-- El commit evaluado de cada entrega se etiqueta en `main` (por ejemplo `entrega-3`).
+1. Instala Node 24 y npm 11.6.1 (la misma versión que generó el `package-lock.json`)
+2. `npm ci`
+3. `npm run lint`
+4. `npm run build`
+5. `npm run test:coverage` y sube el reporte de cobertura como artefacto
 
+Flujo de ramas: cada integrante trabaja en su rama (`oscar`, `sergio`, `andres`), abre PR hacia `dev` y, al cerrar la entrega, se hace un PR de `dev` a `main`, que es donde va la etiqueta.
+
+---
+
+## Optimizaciones y Lighthouse
+
+Medimos con `npm run lighthouse:antes` y `npm run lighthouse:despues`: build de producción, servido con gzip y Lighthouse en modo móvil. Los reportes HTML y JSON y la salida de cada build están en [`docs/lighthouse/`](docs/lighthouse/).
+
+### 1. Lazy loading de rutas
+
+Antes todas las pantallas venían en `main.js`. Ahora cada sección (`auth`, `perfil`, `juegos`, `grupos`, `match`, `chat`, `admin`, `moderacion`), el dashboard y las pantallas de error se cargan con `loadChildren` / `loadComponent`. Solo la landing queda en el bundle inicial.
+
+| Medida | Antes | Después |
+| --- | --- | --- |
+| `main.js` | 715.13 kB | 28.32 kB |
+| Bundle inicial (raw) | 1.11 MB | 761.86 kB (−31%) |
+| Bundle inicial (transferencia estimada) | 209.88 kB | 158.79 kB (−24%) |
+| Warnings de budget | 5 | 0 |
+
+### 2. `@defer (on viewport)` en los juegos destacados de la landing
+
+Las tarjetas de juegos (y sus imágenes) se descargan cuando la sección entra en pantalla. Un placeholder reserva el alto para que la página no brinque.
+
+| Medida (landing, móvil) | Antes | Después |
+| --- | --- | --- |
+| Performance | 79 | 83 |
+| First Contentful Paint | 3.8 s | 3.3 s |
+| Largest Contentful Paint | 3.8 s | 3.6 s |
+| Total Blocking Time | 100 ms | 0 ms |
+
+### 3. Accesibilidad y SEO
+
+- Contraste de las burbujas de chat de la landing (de 3.1:1 a más de 4.5:1)
+- Orden correcto de encabezados en la landing y en `game-card` / `user-card`
+- Nombre accesible para el botón de notificaciones
+- `meta description` y `robots.txt`
+
+| Página | Accesibilidad | SEO |
+| --- | --- | --- |
+| Landing | 93 → 100 | 75 → 91 |
+| Login | 100 → 100 | 82 → 100 |
+
+### Resumen Lighthouse (móvil, build de producción)
+
+| Página | Performance | Accesibilidad | Best Practices | SEO |
+| --- | --- | --- | --- | --- |
+| Landing antes | 79 | 93 | 100 | 75 |
+| Landing después | **83** | **100** | 100 | **91** |
+| Login antes | 79 | 100 | 100 | 82 |
+| Login después | **80** | 100 | 100 | **100** |
+
+Además subimos el budget `anyComponentStyle` a 10 kB, porque cuatro pantallas (landing, perfil, detalle de juego y detalle de grupo) tienen estilos más grandes que los 6 kB por defecto; con eso el build sale sin warnings.
+
+---
+
+## Accesibilidad y responsive
+
+- angular-eslint revisa en el CI las reglas de accesibilidad de las plantillas (`alt`, `label`, foco por teclado, eventos de clic con su equivalente de teclado)
+- Formularios con `label` asociado, mensajes de error con `role="alert"` y `aria-invalid`
+- Estados de carga con `role="status"` y toasts anunciados a lectores de pantalla
+- Botones solo con ícono llevan `aria-label` y el ícono `aria-hidden`
+- Revisamos las vistas a 375 px de ancho; la prueba `tiempo-real.spec.ts` además comprueba que el chat no tenga scroll horizontal a 375 px
+
+---
+
+## Funcionalidad por entrega
+
+- **Entrega 3, autenticación:** registro con confirmación por correo, login, recuperar sesión al recargar, logout, roles (`usuario`, `moderador`, `administrador`), guards, interceptores y directiva `*appHasRole`
+- **Entrega 4, API, archivos y tiempo real:** CRUD de grupos conectado al back (lista con búsqueda y paginación, detalle, crear, editar, eliminar), catálogo/detalle/gestión RAWG de juegos y perfil de usuario (foto en Cloudinary, rotación de juegos y baja de cuenta), publicaciones y comentarios, integrantes, solicitudes y matches, reportes para moderación, portada del grupo con drag and drop, vista previa, progreso, cancelación y descarga, chat de grupo y privado con Socket.IO e indicador de conexión
+- **Entrega 5, pruebas y cierre:** pruebas unitarias, de componente y e2e, ESLint, CI, optimizaciones medidas y esta documentación
+
+---
+
+## Estructura del proyecto
+
+```
+PlaynSeek/
+  e2e/                     pruebas e2e y setup de sesiones
+  scripts/lighthouse.mjs   medición con Lighthouse
+  src/app/
+    core/                  servicios, interceptores, guards y layout
+    features/              una carpeta por sección, cada una con sus rutas
+    shared/                modelos, componentes, directivas y validadores
+docs/lighthouse/           reportes antes y después
+.github/workflows/ci.yml   integración continua
+```
+
+---
+
+## Problemas conocidos
+
+- Algunas pantallas todavía usan datos de ejemplo en lugar del API: administración de usuarios y el dashboard
+- En `Proyecto-Servidor`, las rutas `GET /juegos` y `GET /juegos/:id` del router de vistas Handlebars (`pagesRouter`) actualmente se montan antes que `juegosRoutes`; para consultar el listado/detalle en JSON desde el cliente es necesario respetar `Accept: application/json` en `pages.Controller.ts` (los endpoints `GET /juegos/buscar`, `POST /juegos/crearJuego`, `PATCH /juegos/:id` y `DELETE /juegos/:id` ya responden JSON directamente)
+- `environment.ts` (producción) apunta a `http://localhost:3000` para poder medir Lighthouse en local; al desplegar hay que cambiarlo por la URL real de la API
+- El performance del login en Lighthouse queda justo en 80; varía uno o dos puntos entre corridas por la simulación de red móvil
+- Las pruebas e2e necesitan el back encendido y los usuarios de prueba en la base de datos, por eso no corren en el CI

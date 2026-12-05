@@ -1,0 +1,24 @@
+# Entornos y credenciales
+.env
+.env.*
+!.env.example
+!.env.e2e.example
+
+# Sistema y logs
+.DS_Store
+Thumbs.db
+*.log
+
+# Dependencias y compilacion
+node_modules/
+dist/
+.angular/
+
+# Artefactos locales de entrega y consignas (NUNCA en git)
+capturas/
+evidencias/
+EVIDENCIAS.md
+TASK_SPEC.md
+HARNESS_FEEDBACK.json
+.agent_prompt.md
+.execution_trace.md

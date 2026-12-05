@@ -1,0 +1,28 @@
+❯ Building...
+✔ Building...
+Initial chunk files | Names         |  Raw size | Estimated transfer size
+main-ZZ3KQYHZ.js    | main          | 715.13 kB |               154.86 kB
+styles-EAYSFSQ7.css | styles        | 316.78 kB |                33.42 kB
+scripts-TTWY4XDY.js | scripts       |  80.45 kB |                21.60 kB
+
+                    | Initial total |   1.11 MB |               209.88 kB
+
+Application bundle generation complete. [7.401 seconds] - 2026-12-05T01:35:22.746Z
+
+▲ [WARNING] bundle initial exceeded maximum budget. Budget 1.00 MB was not met by 112.36 kB with a total of 1.11 MB.
+
+
+▲ [WARNING] src/app/features/landing/landing/landing.scss exceeded maximum budget. Budget 6.00 kB was not met by 2.65 kB with a total of 8.65 kB.
+
+
+▲ [WARNING] src/app/features/perfil/perfil-form/perfil-form.scss exceeded maximum budget. Budget 6.00 kB was not met by 1.36 kB with a total of 7.36 kB.
+
+
+▲ [WARNING] src/app/features/juegos/juego-detalle/juego-detalle.scss exceeded maximum budget. Budget 6.00 kB was not met by 641 bytes with a total of 6.64 kB.
+
+
+▲ [WARNING] src/app/features/grupos/grupo-detalle/grupo-detalle.scss exceeded maximum budget. Budget 6.00 kB was not met by 1.44 kB with a total of 7.44 kB.
+
+
+Output location: C:\Users\minec\Desktop\Semestre 6 Otoño\Cliente\Proyecto\PlaynSeek-Cliente\PlaynSeek\dist\PlaynSeek
+

@@ -60,7 +60,7 @@
             <span class="paso-numero">{{ paso.numero }}</span>
             <i [class]="'bi ' + paso.icono"></i>
           </div>
-          <h5>{{ paso.titulo }}</h5>
+          <h3 class="h5">{{ paso.titulo }}</h3>
           <p class="texto-suave mb-0">{{ paso.texto }}</p>
         </article>
       }
@@ -157,11 +157,16 @@
       </a>
     </div>
 
-    <div class="cuadricula-juegos">
-      @for (juego of juegosDestacados; track juego._id) {
-        <app-game-card [juego]="juego"></app-game-card>
-      }
-    </div>
+    <!-- @defer baja el componente de las tarjetas y sus imagenes solo cuando la seccion entra en pantalla -->
+    @defer (on viewport) {
+      <div class="cuadricula-juegos">
+        @for (juego of juegosDestacados; track juego._id) {
+          <app-game-card [juego]="juego"></app-game-card>
+        }
+      </div>
+    } @placeholder {
+      <div class="cuadricula-juegos marcador-juegos" aria-hidden="true"></div>
+    }
   </div>
 </section>
 
@@ -188,7 +193,7 @@
           </div>
 
           <div class="comunidad-cuerpo">
-            <h5>{{ comunidad.nombre }}</h5>
+            <h3 class="h5">{{ comunidad.nombre }}</h3>
             <p class="texto-suave small mb-2">{{ comunidad.integrantes }}</p>
             <p class="texto-suave">{{ comunidad.descripcion }}</p>
 
@@ -233,7 +238,7 @@
     <!-- Las tres columnas de enlaces -->
     @for (columna of columnasPie; track columna.titulo) {
       <div>
-        <h6 class="pie-titulo">{{ columna.titulo }}</h6>
+        <h3 class="pie-titulo h6">{{ columna.titulo }}</h3>
         <ul class="pie-lista">
           @for (enlace of columna.enlaces; track enlace.texto) {
             <li>
