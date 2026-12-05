@@ -1,74 +1,273 @@
-# Play N Seek (Cliente Web) — Entrega 4: Manejo de Archivos
+# Play N Seek (Cliente Web)
 
-**Repositorio:** [https://github.com/OsscarVlc/PlaynSeek-Cliente](https://github.com/OsscarVlc/PlaynSeek-Cliente)  
-**Materia:** Desarrollo en el Cliente  
-**Equipo:** Oscar Velasco, Sergio Bernal, Andrés Huerta  
+Plataforma para encontrar jugadores compatibles, armar squad y unirse a comunidades de videojuegos. Este repositorio tiene el front en Angular; la API vive en [Proyecto-Servidor](https://github.com/SergioABC123/Proyecto-Servidor).
+
+**Materia:** Tecnologías de Desarrollo en el Cliente (ITESO)
+**Equipo:** Oscar Velasco, Sergio Bernal, Andrés Huerta
+**Entrega actual:** Entrega 5, pruebas, optimización y cierre (etiqueta `entrega-5`)
 
 ---
 
-## Funcionalidad implementada: Portada del grupo (archivos)
+## Contenido
 
-Para esta entrega se implementó la gestión de imágenes de portada en los grupos (subida, previsualización, progreso, visualización, descarga y eliminación).
+1. [Tecnologías](#tecnologías)
+2. [Cómo correr el proyecto](#cómo-correr-el-proyecto)
+3. [Usuarios de prueba](#usuarios-de-prueba)
+4. [Scripts disponibles](#scripts-disponibles)
+5. [Pruebas](#pruebas)
+6. [Integración continua](#integración-continua)
+7. [Optimizaciones y Lighthouse](#optimizaciones-y-lighthouse)
+8. [Accesibilidad y responsive](#accesibilidad-y-responsive)
+9. [Funcionalidad por entrega](#funcionalidad-por-entrega)
+10. [Estructura del proyecto](#estructura-del-proyecto)
+11. [Problemas conocidos](#problemas-conocidos)
 
-### 1. Subida y validación
-- **Componente dedicado:** `src/app/features/grupos/subir-portada/`.
-- **Selección de archivo:** Mediante input tradicional (`input type="file"`) o arrastrar y soltar (**Drag and Drop**).
-- **Validaciones antes de enviar:**
-  - Formatos aceptados: `image/jpeg`, `image/png` y `image/webp`. Si se intenta subir otro tipo de archivo se muestra un mensaje de error claro.
-  - Tamaño máximo: 5 MB. Si excede el peso, no se envía y se avisa al usuario.
-- **Vista previa:** Con `FileReader` se muestra la previsualización de la imagen antes de subirla, junto con su nombre y peso.
+---
 
-### 2. Barra de progreso y cancelación
-- Las peticiones se realizan a través de `GrupoApi.subirPortada(id, archivo)` usando `reportProgress: true` y `observe: 'events'` (sin usar `HttpClient` directamente en componentes).
-- Emite `{ tipo: 'progreso', porcentaje }` para actualizar la barra en tiempo real y `{ tipo: 'completado', grupo }` al terminar.
-- **Botón Cancelar:** Guarda la suscripción activa y llama a `unsubscribe()`, abortando la petición HTTP en curso.
-- Toasts de éxito o error al terminar el proceso.
+## Tecnologías
 
-### 3. Visualización y descarga
-- La imagen (`grupo.imagen`) se muestra en:
-  - La tarjeta de `/grupos` (catálogo).
-  - La cabecera del detalle en `/grupos/:id`.
-  - Si el grupo no tiene portada, se mantiene el degradado predeterminado.
-- Botón para abrir la imagen en una pestaña nueva (`target="_blank"`).
-- Botón para descargar la imagen directamente (`download`).
-
-### 4. Eliminación y permisos
-- Botón para eliminar la portada con confirmación previa a través del servicio `Confirm`.
-- Solo disponible para el líder del grupo (`grupo.lider_id === usuario.id`) o usuarios administradores.
-- Si la API responde con un error 403, la pantalla no se queda trabada y muestra una notificación clara.
-- Se controlan estados de carga, error y vacío (sin portada).
+- Angular 21 con componentes standalone, signals, control flow (`@if`, `@for`, `@defer`) y detección de cambios sin zone.js
+- Bootstrap 5 y Bootstrap Icons
+- HttpClient con interceptores funcionales (token y errores), guards funcionales y `provideAppInitializer` para recuperar la sesión
+- Socket.IO para chat y notificaciones en tiempo real
+- Vitest (vía `@angular/build:unit-test`) con cobertura v8
+- Playwright para pruebas e2e contra la API real
+- ESLint con angular-eslint (incluye reglas de accesibilidad en plantillas)
+- GitHub Actions para CI
 
 ---
 
 ## Cómo correr el proyecto
 
-### 1. Servidor Backend
+### Requisitos
+
+- Node 24 y npm 11
+- La API de [Proyecto-Servidor](https://github.com/SergioABC123/Proyecto-Servidor) corriendo con su `.env` (MongoDB, Dgraph, Cloudinary y correo)
+
+### 1. Backend
+
 ```bash
 cd Proyecto-Servidor/BACKEND
 npm install
+cp .env.example .env   # llenar los valores
 npm run dev
 ```
-La API queda disponible en `http://localhost:3000`.
 
-### 2. Cliente Frontend
+La API queda en `http://localhost:3000`.
+
+### 2. Frontend
+
 ```bash
 cd PlaynSeek-Cliente/PlaynSeek
 npm install
-npx ng serve
+npm start
 ```
-La aplicación abre en `http://localhost:4200`.
 
-### Usuarios de prueba
-- **Usuario normal (líder):** `prueba@gmail.com` / `123456789`
-- **Administrador:** `admin@playnseek.com` / `Admin12345`
+La aplicación abre en `http://localhost:4200`. La URL de la API está en `src/environments/environment.development.ts` (desarrollo) y `src/environments/environment.ts` (producción).
+
+### 3. Build de producción
+
+```bash
+npm run build
+```
+
+El resultado queda en `dist/PlaynSeek/browser`.
 
 ---
 
-## Pruebas automatizadas
+## Usuarios de prueba
 
-Para correr las pruebas unitarias:
+Estos usuarios existen en la base de datos de desarrollo y son los que usan las pruebas e2e.
+
+| Rol | Correo | Contraseña |
+| --- | --- | --- |
+| Usuario (líder de grupos) | `prueba@gmail.com` | `123456789` |
+| Moderador | `mod@playnseek.com` | `Moder12345` |
+| Administrador | `admin@playnseek.com` | `Admin12345` |
+
+---
+
+## Scripts disponibles
+
+Todos se corren dentro de `PlaynSeek/`.
+
+| Script | Qué hace |
+| --- | --- |
+| `npm start` | Servidor de desarrollo en el puerto 4200 |
+| `npm run start:prod` | Servidor con la configuración de producción |
+| `npm run build` | Build de producción |
+| `npm run lint` | ESLint sobre `src` y `e2e` |
+| `npm test` | Pruebas unitarias y de componente una sola vez |
+| `npm run test:watch` | Pruebas en modo watch |
+| `npm run test:coverage` | Pruebas con reporte de cobertura en `coverage/` |
+| `npm run e2e` | Pruebas e2e con Playwright (levanta el front si no está corriendo) |
+| `npm run e2e:ui` | Playwright en modo interfaz |
+| `npm run e2e:report` | Abre el último reporte HTML de Playwright |
+| `npm run lighthouse:antes` / `lighthouse:despues` | Build de producción, lo sirve con gzip y corre Lighthouse móvil sobre la landing y el login; deja los reportes en `docs/lighthouse/` |
+
+---
+
+## Pruebas
+
+### Unitarias y de componente (Vitest)
+
 ```bash
-cd PlaynSeek-Cliente/PlaynSeek
-npx ng test --watch=false
+npm test
+npm run test:coverage
 ```
-Incluye pruebas para validación de tipo MIME, límite de tamaño (5 MB), cancelación de subida y emisión de estados.
+
+Resultado actual: **11 archivos, 55 pruebas** pasan. La cobertura de líneas en `src/app/core` es de **74.7%** (requisito: 60%).
+
+| Archivo | Tipo | Qué cubre | Autor |
+| --- | --- | --- | --- |
+| `core/services/auth.spec.ts` | Unitaria | Login correcto y fallido, logout, persistencia al recargar, token expirado (401) y error del servidor | Oscar |
+| `core/interceptors/interceptors.spec.ts` | Unitaria | El token solo se manda a nuestra API; 401 cierra sesión y redirige con `returnUrl`; 401 en login; 403; sin conexión; otros errores | Oscar |
+| `core/guards/guards.spec.ts` | Unitaria | `authGuard`, `guestGuard` y `roleGuard` (permitir y denegar) y `salidaFormGuard` | Oscar |
+| `core/services/reporte-api.spec.ts` | Unitaria | Listar con filtros, contar, crear y cambiar estado de reportes | Oscar |
+| `shared/validators/no-solo-espacios.spec.ts` | Unitaria | Validador personalizado de formularios | Oscar |
+| `core/services/grupo-api.spec.ts` | Unitaria | Listar, crear, eliminar y subir portada con progreso | Sergio |
+| `features/grupos/grupo-form/grupo-form.spec.ts` | Componente | Errores por campo, `aria-invalid`, botón deshabilitado al guardar y para quien no es líder | Oscar |
+| `features/grupos/grupos-lista/grupos-lista.spec.ts` | Componente | Estados de carga, error con reintento, vacío y con datos | Oscar |
+| `shared/directives/has-role.spec.ts` | Componente | La directiva `*appHasRole` muestra u oculta según el rol | Sergio |
+| `features/grupos/subir-portada/subir-portada.spec.ts` | Componente | Validación de tipo y tamaño de archivo, progreso y cancelación | Andrés |
+| `app.spec.ts` | Componente | La app se crea con su título accesible | Equipo |
+
+### e2e (Playwright)
+
+Las pruebas e2e corren contra la API real, así que el back debe estar encendido.
+
+1. Copiar `PlaynSeek/.env.e2e.example` como `PlaynSeek/.env.e2e` y llenar los correos y contraseñas de la tabla de usuarios de prueba. `.env.e2e` no se sube al repo.
+2. Correr:
+
+```bash
+npm run e2e
+```
+
+El proyecto `setup` (`e2e/auth.setup.ts`) inicia sesión por la API con cada rol y guarda el token en `e2e/.auth/`, así las demás pruebas entran ya con sesión. Las pruebas que crean datos usan nombres únicos (`nombreUnico()` con timestamp) y los borran al terminar.
+
+Resultado actual: **14 pruebas** pasan (3 de setup y 11 flujos).
+
+| Archivo | Flujo | Autor |
+| --- | --- | --- |
+| `e2e/sesion.spec.ts` | Ruta protegida que manda al login con `returnUrl` y login por UI; credenciales inválidas; token expirado; sesión que persiste al recargar y logout | Oscar |
+| `e2e/permisos.spec.ts` | El usuario no ve opciones de moderación ni admin; entrar por URL lo manda a `/403`; el API responde 403; el moderador entra a reportes pero no a admin | Oscar |
+| `e2e/tiempo-real.spec.ts` | Dos sesiones en el chat de un grupo: el mensaje llega sin recargar y la vista no se desborda a 375 px | Sergio |
+| `e2e/smoke.spec.ts` | La landing carga sin sesión y el dashboard con sesión | Equipo |
+
+Variables de `.env.e2e`:
+
+| Variable | Ejemplo |
+| --- | --- |
+| `E2E_APP_URL` | `http://localhost:4200` |
+| `E2E_API_URL` | `http://localhost:3000` |
+| `E2E_USUARIO_CORREO` / `E2E_USUARIO_PASSWORD` | Usuario normal |
+| `E2E_MOD_CORREO` / `E2E_MOD_PASSWORD` | Moderador |
+| `E2E_ADMIN_CORREO` / `E2E_ADMIN_PASSWORD` | Administrador |
+
+---
+
+## Integración continua
+
+`.github/workflows/ci.yml` corre en cada pull request y push a `dev` y `main`:
+
+1. Instala Node 24 y npm 11.6.1 (la misma versión que generó el `package-lock.json`)
+2. `npm ci`
+3. `npm run lint`
+4. `npm run build`
+5. `npm run test:coverage` y sube el reporte de cobertura como artefacto
+
+Flujo de ramas: cada integrante trabaja en su rama (`oscar`, `sergio`, `andres`), abre PR hacia `dev` y, al cerrar la entrega, se hace un PR de `dev` a `main`, que es donde va la etiqueta.
+
+---
+
+## Optimizaciones y Lighthouse
+
+Medimos con `npm run lighthouse:antes` y `npm run lighthouse:despues`: build de producción, servido con gzip y Lighthouse en modo móvil. Los reportes HTML y JSON y la salida de cada build están en [`docs/lighthouse/`](docs/lighthouse/).
+
+### 1. Lazy loading de rutas
+
+Antes todas las pantallas venían en `main.js`. Ahora cada sección (`auth`, `perfil`, `juegos`, `grupos`, `match`, `chat`, `admin`, `moderacion`), el dashboard y las pantallas de error se cargan con `loadChildren` / `loadComponent`. Solo la landing queda en el bundle inicial.
+
+| Medida | Antes | Después |
+| --- | --- | --- |
+| `main.js` | 715.13 kB | 28.32 kB |
+| Bundle inicial (raw) | 1.11 MB | 761.86 kB (−31%) |
+| Bundle inicial (transferencia estimada) | 209.88 kB | 158.79 kB (−24%) |
+| Warnings de budget | 5 | 0 |
+
+### 2. `@defer (on viewport)` en los juegos destacados de la landing
+
+Las tarjetas de juegos (y sus imágenes) se descargan cuando la sección entra en pantalla. Un placeholder reserva el alto para que la página no brinque.
+
+| Medida (landing, móvil) | Antes | Después |
+| --- | --- | --- |
+| Performance | 79 | 83 |
+| First Contentful Paint | 3.8 s | 3.3 s |
+| Largest Contentful Paint | 3.8 s | 3.6 s |
+| Total Blocking Time | 100 ms | 0 ms |
+
+### 3. Accesibilidad y SEO
+
+- Contraste de las burbujas de chat de la landing (de 3.1:1 a más de 4.5:1)
+- Orden correcto de encabezados en la landing y en `game-card` / `user-card`
+- Nombre accesible para el botón de notificaciones
+- `meta description` y `robots.txt`
+
+| Página | Accesibilidad | SEO |
+| --- | --- | --- |
+| Landing | 93 → 100 | 75 → 91 |
+| Login | 100 → 100 | 82 → 100 |
+
+### Resumen Lighthouse (móvil, build de producción)
+
+| Página | Performance | Accesibilidad | Best Practices | SEO |
+| --- | --- | --- | --- | --- |
+| Landing antes | 79 | 93 | 100 | 75 |
+| Landing después | **83** | **100** | 100 | **91** |
+| Login antes | 79 | 100 | 100 | 82 |
+| Login después | **80** | 100 | 100 | **100** |
+
+Además subimos el budget `anyComponentStyle` a 10 kB, porque cuatro pantallas (landing, perfil, detalle de juego y detalle de grupo) tienen estilos más grandes que los 6 kB por defecto; con eso el build sale sin warnings.
+
+---
+
+## Accesibilidad y responsive
+
+- angular-eslint revisa en el CI las reglas de accesibilidad de las plantillas (`alt`, `label`, foco por teclado, eventos de clic con su equivalente de teclado)
+- Formularios con `label` asociado, mensajes de error con `role="alert"` y `aria-invalid`
+- Estados de carga con `role="status"` y toasts anunciados a lectores de pantalla
+- Botones solo con ícono llevan `aria-label` y el ícono `aria-hidden`
+- Revisamos las vistas a 375 px de ancho; la prueba `tiempo-real.spec.ts` además comprueba que el chat no tenga scroll horizontal a 375 px
+
+---
+
+## Funcionalidad por entrega
+
+- **Entrega 3, autenticación:** registro con confirmación por correo, login, recuperar sesión al recargar, logout, roles (`usuario`, `moderador`, `administrador`), guards, interceptores y directiva `*appHasRole`
+- **Entrega 4, API, archivos y tiempo real:** CRUD de grupos conectado al back (lista con búsqueda y paginación, detalle, crear, editar, eliminar), publicaciones y comentarios, integrantes, solicitudes y matches, reportes para moderación, portada del grupo con drag and drop, vista previa, progreso, cancelación y descarga, chat de grupo y privado con Socket.IO e indicador de conexión
+- **Entrega 5, pruebas y cierre:** pruebas unitarias, de componente y e2e, ESLint, CI, optimizaciones medidas y esta documentación
+
+---
+
+## Estructura del proyecto
+
+```
+PlaynSeek/
+  e2e/                     pruebas e2e y setup de sesiones
+  scripts/lighthouse.mjs   medición con Lighthouse
+  src/app/
+    core/                  servicios, interceptores, guards y layout
+    features/              una carpeta por sección, cada una con sus rutas
+    shared/                modelos, componentes, directivas y validadores
+docs/lighthouse/           reportes antes y después
+.github/workflows/ci.yml   integración continua
+```
+
+---
+
+## Problemas conocidos
+
+- Algunas pantallas todavía usan datos de ejemplo en lugar del API: administración de usuarios, perfil, catálogo y detalle de juegos, y el dashboard
+- `environment.ts` (producción) apunta a `http://localhost:3000` para poder medir Lighthouse en local; al desplegar hay que cambiarlo por la URL real de la API
+- El performance del login en Lighthouse queda justo en 80; varía uno o dos puntos entre corridas por la simulación de red móvil
+- Las pruebas e2e necesitan el back encendido y los usuarios de prueba en la base de datos, por eso no corren en el CI
