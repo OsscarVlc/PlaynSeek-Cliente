@@ -5,6 +5,8 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env.e2e', quiet: true });
 
 const APP_URL = process.env['E2E_APP_URL'] ?? 'http://localhost:4200';
+// Contra produccion no hace falta levantar ng serve
+const ES_LOCAL = /localhost|127\.0\.0\.1/.test(APP_URL);
 
 export default defineConfig({
   testDir: './e2e',
@@ -31,11 +33,13 @@ export default defineConfig({
     },
   ],
 
-  // Levanta ng serve si el front no esta corriendo
-  webServer: {
-    command: 'npm start',
-    url: APP_URL,
-    reuseExistingServer: true,
-    timeout: 120_000,
-  },
+  // Levanta ng serve si el front local no esta corriendo
+  webServer: ES_LOCAL
+    ? {
+        command: 'npm start',
+        url: APP_URL,
+        reuseExistingServer: true,
+        timeout: 120_000,
+      }
+    : undefined,
 });
