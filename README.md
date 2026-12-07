@@ -3,7 +3,7 @@
 Plataforma para encontrar jugadores compatibles, armar squad y unirse a comunidades de videojuegos. Este repositorio tiene el front en Angular; la API vive en [Proyecto-Servidor](https://github.com/SergioABC123/Proyecto-Servidor).
 
 **Materia:** Tecnologías de Desarrollo en el Cliente (ITESO)
-**Equipo:** Oscar Velasco, Sergio Bernal, Andrés Huerta
+**Equipo:** Oscar Emanuel Velasco Casas, Sergio Lavin Orozco Miranda, Andrés Huerta Vasquez
 **Entrega actual:** Entrega 6, despliegue y presentación (etiqueta `entrega-final`)
 
 **Aplicación en producción:** https://playnseek.emanuel-24zoz.workers.dev
