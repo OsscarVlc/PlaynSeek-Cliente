@@ -1,7 +1,7 @@
 // Valores para produccion (ng build)
-// Mientras no este desplegado apunta al back local, para poder medir con Lighthouse
+// La API corre en una EC2 del Learner Lab; Caddy le da HTTPS con el dominio de sslip.io
 export const environment = {
   production: true,
-  apiUrl: 'http://localhost:3000',
-  socketUrl: 'http://localhost:3000',
+  apiUrl: 'https://23-22-94-63.sslip.io',
+  socketUrl: 'https://23-22-94-63.sslip.io',
 };
