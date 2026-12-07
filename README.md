@@ -4,7 +4,10 @@ Plataforma para encontrar jugadores compatibles, armar squad y unirse a comunida
 
 **Materia:** Tecnologías de Desarrollo en el Cliente (ITESO)
 **Equipo:** Oscar Velasco, Sergio Bernal, Andrés Huerta
-**Entrega actual:** Entrega 5, pruebas, optimización y cierre (etiqueta `entrega-5`)
+**Entrega actual:** Entrega 6, despliegue y presentación (etiqueta `entrega-final`)
+
+**Aplicación en producción:** https://playnseek.emanuel-24zoz.workers.dev
+**API en producción:** https://23-22-94-63.sslip.io
 
 ---
 
@@ -16,11 +19,12 @@ Plataforma para encontrar jugadores compatibles, armar squad y unirse a comunida
 4. [Scripts disponibles](#scripts-disponibles)
 5. [Pruebas](#pruebas)
 6. [Integración continua](#integración-continua)
-7. [Optimizaciones y Lighthouse](#optimizaciones-y-lighthouse)
-8. [Accesibilidad y responsive](#accesibilidad-y-responsive)
-9. [Funcionalidad por entrega](#funcionalidad-por-entrega)
-10. [Estructura del proyecto](#estructura-del-proyecto)
-11. [Problemas conocidos](#problemas-conocidos)
+7. [Despliegue](#despliegue)
+8. [Optimizaciones y Lighthouse](#optimizaciones-y-lighthouse)
+9. [Accesibilidad y responsive](#accesibilidad-y-responsive)
+10. [Funcionalidad por entrega](#funcionalidad-por-entrega)
+11. [Estructura del proyecto](#estructura-del-proyecto)
+12. [Problemas conocidos](#problemas-conocidos)
 
 ---
 
@@ -33,7 +37,8 @@ Plataforma para encontrar jugadores compatibles, armar squad y unirse a comunida
 - Vitest (vía `@angular/build:unit-test`) con cobertura v8
 - Playwright para pruebas e2e contra la API real
 - ESLint con angular-eslint (incluye reglas de accesibilidad en plantillas)
-- GitHub Actions para CI
+- GitHub Actions para CI y despliegue automático
+- Cloudflare Workers (static assets) para el front y EC2 con Docker y Caddy para la API
 
 ---
 
@@ -77,7 +82,7 @@ El resultado queda en `dist/PlaynSeek/browser`.
 
 ## Usuarios de prueba
 
-Estos usuarios existen en la base de datos de desarrollo y son los que usan las pruebas e2e.
+Estos usuarios existen en la base de datos (la misma que usa producción) y son los que usan las pruebas e2e. Sirven para entrar en https://playnseek.emanuel-24zoz.workers.dev.
 
 | Rol | Correo | Contraseña |
 | --- | --- | --- |
@@ -147,7 +152,7 @@ npm run e2e
 
 El proyecto `setup` (`e2e/auth.setup.ts`) inicia sesión por la API con cada rol y guarda el token en `e2e/.auth/`, así las demás pruebas entran ya con sesión. Las pruebas que crean datos usan nombres únicos (`nombreUnico()` con timestamp) y los borran al terminar.
 
-Resultado actual: **15 pruebas** pasan (3 de setup y 12 flujos).
+Resultado actual: **15 pruebas** pasan (3 de setup y 12 flujos), en local y contra producción.
 
 | Archivo | Flujo | Autor |
 | --- | --- | --- |
@@ -167,6 +172,17 @@ Variables de `.env.e2e`:
 | `E2E_MOD_CORREO` / `E2E_MOD_PASSWORD` | Moderador |
 | `E2E_ADMIN_CORREO` / `E2E_ADMIN_PASSWORD` | Administrador |
 
+#### e2e contra producción
+
+Basta con cambiar dos variables en `.env.e2e` y correr `npx playwright test`:
+
+```
+E2E_APP_URL=https://playnseek.emanuel-24zoz.workers.dev
+E2E_API_URL=https://23-22-94-63.sslip.io
+```
+
+Cuando `E2E_APP_URL` no es localhost, `playwright.config.ts` no levanta `ng serve` y prueba directo contra el sitio desplegado. Con esa configuración pasan las 15 pruebas, incluidos los flujos de sesión y el CRUD de grupos.
+
 ---
 
 ## Integración continua
@@ -178,8 +194,65 @@ Variables de `.env.e2e`:
 3. `npm run lint`
 4. `npm run build`
 5. `npm run test:coverage` y sube el reporte de cobertura como artefacto
+6. Sube el build de producción como artefacto (`build`)
+
+Después corre el job `deploy`, explicado en [Despliegue](#despliegue).
 
 Flujo de ramas: cada integrante trabaja en su rama (`oscar`, `sergio`, `andres`), abre PR hacia `dev` y, al cerrar la entrega, se hace un PR de `dev` a `main`, que es donde va la etiqueta.
+
+---
+
+## Despliegue
+
+| Pieza | Dónde corre |
+| --- | --- |
+| Front (Angular) | Cloudflare Workers con static assets: https://playnseek.emanuel-24zoz.workers.dev |
+| API Express y Socket.IO | EC2 t3.medium del AWS Learner Lab con Docker Compose e IP elástica `23.22.94.63` |
+| HTTPS de la API | Caddy como proxy inverso a `localhost:3000`, con certificado de Let's Encrypt para `23-22-94-63.sslip.io` |
+| Dgraph (zero y alpha) | Contenedores en la misma EC2, solo escuchan en `127.0.0.1` |
+| MongoDB | MongoDB Atlas (la IP elástica está permitida en Network Access) |
+| Imágenes | Cloudinary |
+
+### Front en Cloudflare Workers
+
+Primero intentamos S3 con CloudFront dentro del Learner Lab, pero el rol del laboratorio no permite crear Origin Access Control ni Origin Access Identity, así que el bucket no podía quedar privado detrás de CloudFront, y el endpoint de sitio web de S3 no da HTTPS. Comparamos Vercel, Netlify y Cloudflare y elegimos Cloudflare Workers con static assets: es gratis, da HTTPS y CDN, y lo desplegamos con wrangler desde nuestro propio workflow, así el despliegue depende del CI.
+
+La configuración está en [`wrangler.jsonc`](wrangler.jsonc):
+
+- `assets.directory` apunta a `./PlaynSeek/dist/PlaynSeek/browser`
+- `assets.not_found_handling: "single-page-application"` responde con `index.html` en cualquier ruta, así `/grupos` o `/juegos/123` funcionan al recargar o al entrar directo
+
+### Despliegue automático
+
+El job `deploy` de `.github/workflows/ci.yml`:
+
+- Corre solo en push a `main` y tiene `needs: front`, así que si falla el lint, el build o alguna prueba no se despliega nada
+- Descarga el artefacto `build` del job `front` y corre `wrangler deploy` (wrangler 4.171.0)
+- Usa los secretos del repositorio `CLOUDFLARE_API_TOKEN` (token con permiso solo para editar Workers) y `CLOUDFLARE_ACCOUNT_ID`
+- Usa `concurrency: produccion` para que dos despliegues no se pisen y el environment `produccion` de GitHub para el historial
+
+### Configuración por ambiente y secretos
+
+| Archivo | Se usa en | `apiUrl` y `socketUrl` |
+| --- | --- | --- |
+| `src/environments/environment.development.ts` | `ng serve` | `http://localhost:3000` |
+| `src/environments/environment.ts` | `ng build` (producción) | `https://23-22-94-63.sslip.io` |
+
+El cliente no lleva secretos, solo URLs públicas. Las llaves de Mongo, Cloudinary, JWT y correo están en el `.env` del back dentro de la EC2, y el token de Cloudflare en los secretos de GitHub. `.env.e2e` tampoco se sube.
+
+### CORS
+
+En el back, Express (`cors`) y Socket.IO aceptan solo el origen de la variable `FRONT_URL`. En producción vale `https://playnseek.emanuel-24zoz.workers.dev` y en local `http://localhost:4200`.
+
+### Back en la EC2
+
+[`infra/crear-back.sh`](infra/crear-back.sh) se corre en CloudShell: crea el grupo de seguridad (22, 80 y 443), reserva la IP elástica y lanza la EC2 con un user-data que instala Docker, clona Proyecto-Servidor, escribe el `docker-compose.yml` y el `Caddyfile` y levanta los contenedores. Para actualizar el back después de un merge se corre `/opt/playnseek/actualizar.sh` (git pull y reinicio de la API).
+
+Como Dgraph vive en la EC2 y Mongo en Atlas, si el servidor se recrea hay que correr en el back el script `resincronizar-dgraph`, que vuelve a crear en Dgraph los juegos, usuarios, comunidades y matches a partir de Mongo:
+
+```bash
+sudo docker compose exec api sh -c "npm run build && node dist/scripts/resincronizar-dgraph.js"
+```
 
 ---
 
@@ -248,7 +321,8 @@ Además subimos el budget `anyComponentStyle` a 10 kB, porque cuatro pantallas (
 
 - **Entrega 3, autenticación:** registro con confirmación por correo, login, recuperar sesión al recargar, logout, roles (`usuario`, `moderador`, `administrador`), guards, interceptores y directiva `*appHasRole`
 - **Entrega 4, API, archivos y tiempo real:** CRUD de grupos conectado al back (lista con búsqueda y paginación, detalle, crear, editar, eliminar), catálogo/detalle/gestión RAWG de juegos y perfil de usuario (foto en Cloudinary, rotación de juegos y baja de cuenta), publicaciones y comentarios, integrantes, solicitudes y matches, reportes para moderación, portada del grupo con drag and drop, vista previa, progreso, cancelación y descarga, chat de grupo y privado con Socket.IO e indicador de conexión
-- **Entrega 5, pruebas y cierre:** pruebas unitarias, de componente y e2e, ESLint, CI, optimizaciones medidas y esta documentación
+- **Entrega 5, pruebas y cierre:** pruebas unitarias, de componente y e2e, ESLint, CI, optimizaciones medidas con Lighthouse y documentación (etiqueta `entrega-5-tests`)
+- **Entrega 6, despliegue y presentación:** front en Cloudflare Workers y API en EC2 con HTTPS, despliegue automático desde `main` condicionado al CI, configuración por ambiente, CORS y e2e contra producción (etiqueta `entrega-final`)
 
 ---
 
@@ -263,15 +337,18 @@ PlaynSeek/
     features/              una carpeta por sección, cada una con sus rutas
     shared/                modelos, componentes, directivas y validadores
 docs/lighthouse/           reportes antes y después
-.github/workflows/ci.yml   integración continua
+docs/presentacion.pdf      diapositivas de la presentación final
+infra/crear-back.sh        crea la EC2 de la API en el Learner Lab
+wrangler.jsonc             configuración del Worker que sirve el front
+.github/workflows/ci.yml   integración continua y despliegue
 ```
 
 ---
 
 ## Problemas conocidos
 
+- La API depende del AWS Learner Lab: las sesiones duran 4 horas y al terminar la EC2 se detiene. Hay que iniciar el laboratorio antes de usar la aplicación; la EC2 arranca con la misma IP elástica y Docker levanta los contenedores solo
+- El dominio de la API es de sslip.io porque no tenemos dominio propio; resuelve `23-22-94-63.sslip.io` a la IP elástica y con eso Caddy obtiene el certificado
 - Algunas pantallas todavía usan datos de ejemplo en lugar del API: administración de usuarios y el dashboard
-- En `Proyecto-Servidor`, las rutas `GET /juegos` y `GET /juegos/:id` del router de vistas Handlebars (`pagesRouter`) actualmente se montan antes que `juegosRoutes`; para consultar el listado/detalle en JSON desde el cliente es necesario respetar `Accept: application/json` en `pages.Controller.ts` (los endpoints `GET /juegos/buscar`, `POST /juegos/crearJuego`, `PATCH /juegos/:id` y `DELETE /juegos/:id` ya responden JSON directamente)
-- `environment.ts` (producción) apunta a `http://localhost:3000` para poder medir Lighthouse en local; al desplegar hay que cambiarlo por la URL real de la API
 - El performance del login en Lighthouse queda justo en 80; varía uno o dos puntos entre corridas por la simulación de red móvil
-- Las pruebas e2e necesitan el back encendido y los usuarios de prueba en la base de datos, por eso no corren en el CI
+- Las pruebas e2e necesitan la API encendida y los usuarios de prueba en la base de datos, por eso no corren en el CI; las corremos a mano en local y contra producción
