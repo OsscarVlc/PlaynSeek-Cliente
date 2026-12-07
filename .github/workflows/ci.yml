@@ -85,4 +85,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Wrangler 4 permite desplegar un Worker que solo tiene static assets
+          wranglerVersion: "4.171.0"
           command: deploy
