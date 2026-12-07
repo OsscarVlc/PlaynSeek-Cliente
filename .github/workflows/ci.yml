@@ -1,4 +1,5 @@
 # En cada PR a dev o a main: instala, corre el linter, compila y corre las pruebas
+# En cada push a main, si todo eso pasa, despliega el build en Cloudflare Pages
 # Los e2e no corren aqui porque necesitan la API real
 
 name: CI
@@ -52,3 +53,42 @@ jobs:
           name: cobertura
           path: PlaynSeek/coverage/
           if-no-files-found: ignore
+
+      - name: Guardar el build de produccion
+        uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: PlaynSeek/dist/PlaynSeek/browser/
+
+  deploy:
+    # Solo corre si el job front paso y el cambio llego a main
+    needs: front
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: produccion
+    environment:
+      name: produccion
+      url: https://playnseek.pages.dev
+
+    steps:
+      - name: Descargar el build del job front
+        uses: actions/download-artifact@v4
+        with:
+          name: build
+          path: dist
+
+      # La primera vez crea el proyecto; despues falla porque ya existe y se ignora
+      - name: Crear el proyecto en Cloudflare Pages
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create playnseek --production-branch=main
+
+      - name: Desplegar en Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=playnseek --branch=main --commit-dirty=true
