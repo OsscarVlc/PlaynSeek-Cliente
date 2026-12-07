@@ -1,0 +1,10 @@
+// Despliegue del front en Cloudflare Workers con static assets (lo usa el job deploy del CI)
+// not_found_handling hace que cualquier ruta de la SPA responda con index.html
+{
+  "name": "playnseek",
+  "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": "./PlaynSeek/dist/PlaynSeek/browser",
+    "not_found_handling": "single-page-application"
+  }
+}

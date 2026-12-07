@@ -1,5 +1,5 @@
 # En cada PR a dev o a main: instala, corre el linter, compila y corre las pruebas
-# En cada push a main, si todo eso pasa, despliega el build en Cloudflare Pages
+# En cada push a main, si todo eso pasa, despliega el build en Cloudflare Workers (static assets)
 # Los e2e no corren aqui porque necesitan la API real
 
 name: CI
@@ -68,27 +68,21 @@ jobs:
     concurrency: produccion
     environment:
       name: produccion
-      url: https://playnseek.pages.dev
+      url: https://playnseek.emanuel-24zoz.workers.dev
 
     steps:
+      - name: Descargar el codigo (para wrangler.jsonc)
+        uses: actions/checkout@v4
+
       - name: Descargar el build del job front
         uses: actions/download-artifact@v4
         with:
           name: build
-          path: dist
+          path: PlaynSeek/dist/PlaynSeek/browser
 
-      # La primera vez crea el proyecto; despues falla porque ya existe y se ignora
-      - name: Crear el proyecto en Cloudflare Pages
-        continue-on-error: true
+      - name: Desplegar en Cloudflare Workers
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages project create playnseek --production-branch=main
-
-      - name: Desplegar en Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name=playnseek --branch=main --commit-dirty=true
+          command: deploy
